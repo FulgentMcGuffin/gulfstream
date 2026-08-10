@@ -8,6 +8,7 @@ from typing import NoReturn
 import polars as pl
 
 from gulfstream.detection import algorithm as bkpt_algo
+from gulfstream.detection import bkpt_selection as bkpt_count_selection
 from gulfstream.detection import stat_tests as bkpt_stat_tests
 from gulfstream.detection import time_index as bkpt_timeindexing_conversions
 from gulfstream.dimred import dispatcher as dimension_reduction
@@ -227,6 +228,12 @@ def run_graph1(df: pl.DataFrame, params: dict) -> SegmentResults | None:
     except Exception:
         logger.exception("Invalid parameters; aborting.")
         return None
+    # Opt-in: learns algo.regimes from the data instead of using the configured
+    # value; no-op unless bkpt_selection.enabled is set (see AGENTS/CLAUDE.md).
+    try:
+        params = bkpt_count_selection.apply_bkpt_selection(df, params)
+    except Exception:
+        logger.exception("bkpt_selection stage failed; continuing with configured algo.regimes.")
     last_result: SegmentResults | None = None
     with logging_config.LoggingContext(params["log"]["dir"], log_level=params["log"]["level"]):
         try:

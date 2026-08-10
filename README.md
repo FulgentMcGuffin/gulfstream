@@ -9,6 +9,7 @@ Two pipeline modes share one CLI / API surface (`--mode graph1|graph2`):
 - **Feature engineering (optional)** — Data can be fed in raw (leaving feature engineering to the user) or the user can supply their own feature engineering method or reuse internally available methods, see `[config/sources](config/sources/)` for examples. We also provide short-hand evaluation expressions (which can include user provided functions) for the creation of features through the use of [Panelyzer](https://github.com/FulgentMcGuffin/panelyzer), see `[notebook_ycs_panelyzer.yaml](config/sources/notebook_ycs_panelyzer.yaml)`.
 - **Graph 1** — one-shot regime detection over the full series. Default backend (`algo.detection_backend: kernel_ruptures`): features → PCA/kPCA/DMD → RFF → ruptures (PELT / Binseg / BottomUp / WBS / BOCPD) → MMD, energy-distance, or other `test.choice` methods → postprocess, then optional plots, insights, explainability, robustness, stability, uncertainty, Excel export, and NDJSON events. Set `detection_backend: classical` to use hard-label detectors (`ClassicalDetector`: k-means, HMM, jump model, sticky HDP-HMM, GARCH, MS-VAR, …) instead of the ruptures+MMD stack.
 - **Graph 2** — iterative refinement of a Graph 1 segmentation: build a feature×regime score heatmap (`retrain.score_method`, default L2), pick the worst regime and features, re-run detection on that slice, merge breakpoints, and repeat until the score is below `threshold` or `max_iter` is hit (works with either backend).
+- **Opt-in stages (disabled by default)** — regime-aware Mahalanobis z-scores, elbow-method breakpoint-count learning, and post-regime forecasting (XGBoost / TCN) are wired into both graphs as `zscore` / `bkpt_selection` / `forecast` config sections that default to `enabled: false`, so leaving them alone reproduces today's behavior exactly. See [Opt-in stages](#opt-in-stages-zscore--bkpt_selection--forecast) below and `notebooks/06_opt_in_stages_workflow.ipynb` for a before/after walkthrough.
 
 Classical detectors also appear as **soft dimred embeddings** (`algo.dimred: [kmeans|hmm|…]`) feeding the kernel_ruptures path — orthogonal to hard-label `detection_backend: classical`.
 
@@ -153,7 +154,7 @@ When `generate_features` is true (or auto-enabled for rate/FX-style frames that 
 
 ### Tutorial notebooks
 
-For guided walkthroughs, see `[notebooks/](notebooks/)`. `01` / `02` use user-supplied yield-curve+FX or equity DuckDB data; `03` / `04` use a Faker HMM panel (in-memory or parquet); `05` uses the YCS DuckDB window with **panelyzer** expressions (**Parts A–B only**). Notebooks `01`–`04` walk the public API through the parts below (`05` stops after B):
+For guided walkthroughs, see `[notebooks/](notebooks/)`. `01` / `02` use user-supplied yield-curve+FX or equity DuckDB data; `03` / `04` use a Faker HMM panel (in-memory or parquet); `05` uses the YCS DuckDB window with **panelyzer** expressions (**Parts A–B only**); `06` reuses `02`'s equity data on a smaller panel to exercise the opt-in `zscore` / `bkpt_selection` / `forecast` stages. Notebooks `01`–`04` walk the public API through the parts below (`05` stops after B; `06` has its own Parts A–D, see [Opt-in stages](#opt-in-stages-zscore--bkpt_selection--forecast)):
 
 
 | Part | Focus                                                                                                             |
@@ -171,7 +172,7 @@ For guided walkthroughs, see `[notebooks/](notebooks/)`. `01` / `02` use user-su
 | —    | Comparison: covering + adjusted Rand index + breakpoint F1 (vs PCA; synthetic notebooks also vs ground truth)     |
 
 
-Launch instructions and matching example YAMLs are in `[notebooks/README.md](notebooks/README.md)`. Notebook artifacts land under `outputs/notebooks/{ycs,equity,faker_hmm,parquet_hmm,ycs_panelyzer}/` (Part K → `…/product/`, Part L → `…/graph2_scores/`).
+Launch instructions and matching example YAMLs are in `[notebooks/README.md](notebooks/README.md)`. Notebook artifacts land under `outputs/notebooks/{ycs,equity,faker_hmm,parquet_hmm,ycs_panelyzer,opt_in_stages}/` (Part K → `…/product/`, Part L → `…/graph2_scores/`, `06`'s Graph 2 run → `…/opt_in_stages/graph2/`).
 
 CLI / pipeline run outputs land under `outputs/metrics/` and `outputs/logs/`.
 
@@ -349,10 +350,11 @@ gulfstream/
 │   ├── data/               # source_loader, synth, feature_generation
 │   ├── pipelines/          # graph1, graph2/, classical, single_pass, streaming, panel, _shared
 │   │   └── hamilton/       # Apache Hamilton DAGs (segmentation, load_features)
-│   ├── detection/          # algorithm, stat_tests, time_index, trees, hyperparams, postprocess
+│   ├── detection/          # algorithm, stat_tests, time_index, trees, hyperparams, postprocess, bkpt_selection
 │   ├── dimred/             # dispatcher, classical/*, model_based/, density
 │   ├── features/           # kernel_map, names
-│   ├── metrics/            # evaluation, plots, regime_scores, writers, uncertainty, …
+│   ├── metrics/            # evaluation, plots, regime_scores, regime_zscores, writers, uncertainty, …
+│   ├── forecast/           # xgboost_forecast, tcn_forecast, stage (opt-in post-regime forecasting)
 │   ├── ops/                # NDJSON run-event stream
 │   └── detectors/          # kmeans, hmm, jump_model, sticky_hdp_hmm, garch, …
 └── outputs/
@@ -366,29 +368,30 @@ gulfstream/
 ### Layers
 
 
-| Layer                 | Responsibility                                                                                                                                              |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **API / CLI**         | `gulfstream.api` for programmatic use; CLI parses `--config`, `--source-config`, `--mode` and materializes `${IMG_DIR}` / `${LOG_DIR}`.                     |
-| **Config**            | Pydantic `Config` models + `StrEnum` options (`common/config.py`, `common/options.py`). YAML keys unchanged.                                                |
-| **Data**              | Build a dated feature matrix from DuckDB/SQLite, parquet/CSV, or synthetic/faker generators. No detection logic.                                            |
-| **Pipelines**         | Mode orchestrators (`run_graph1` / `run_graph2`) plus classical backend helper, `single_pass`, streaming, and panel joint. Linear kernel core via Hamilton. |
-| **Detection**         | Ruptures search (PELT / Binseg / BottomUp / WBS / BOCPD) + `test.choice` validation + hyperparams + postprocess; or classical hard-label detectors.         |
-| **Dimred / features** | Classical and model-based embeddings; RFF / Nyström maps.                                                                                                   |
-| **Metrics**           | Evaluation (covering, F1, ARI, …), plots (incl. CI ribbons), Graph 2 `regime_scores`, Excel writers, uncertainty, robustness, stability.                    |
-| **Ops**               | NDJSON event stream for dashboards (`ops.events`).                                                                                                          |
-| **Detectors**         | Hard-label classical detectors (also reused as model-based dimred helpers).                                                                                 |
-| **Outputs**           | Timestamped `bkpt_tests_`* dirs under `outputs/metrics/`, notebook runs under `outputs/notebooks/`, logs under `outputs/logs/`.                             |
+| Layer                 | Responsibility                                                                                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **API / CLI**          | `gulfstream.api` for programmatic use; CLI parses `--config`, `--source-config`, `--mode` and materializes `${IMG_DIR}` / `${LOG_DIR}`.                                       |
+| **Config**              | Pydantic `Config` models + `StrEnum` options (`common/config.py`, `common/options.py`). YAML keys unchanged.                                                                  |
+| **Data**                | Build a dated feature matrix from DuckDB/SQLite, parquet/CSV, or synthetic/faker generators. No detection logic.                                                              |
+| **Pipelines**           | Mode orchestrators (`run_graph1` / `run_graph2`) plus classical backend helper, `single_pass`, streaming, and panel joint. Linear kernel core via Hamilton.                   |
+| **Detection**           | Ruptures search (PELT / Binseg / BottomUp / WBS / BOCPD) + `test.choice` validation + hyperparams + postprocess; or classical hard-label detectors. Also opt-in `bkpt_selection` (elbow/LASSO breakpoint-count learning). |
+| **Dimred / features**   | Classical and model-based embeddings; RFF / Nyström maps.                                                                                                                      |
+| **Metrics**             | Evaluation (covering, F1, ARI, …), plots (incl. CI ribbons), Graph 2 `regime_scores`, opt-in `regime_zscores` (Mahalanobis z-vectors), Excel writers, uncertainty, robustness, stability. |
+| **Forecast**            | Opt-in post-regime forecasting (`forecast.enabled`) — XGBoost lag-feature and TCN (`lightning.pytorch.LightningModule`) one-step-ahead forecasters.                           |
+| **Ops**                 | NDJSON event stream for dashboards (`ops.events`).                                                                                                                             |
+| **Detectors**           | Hard-label classical detectors (also reused as model-based dimred helpers).                                                                                                   |
+| **Outputs**             | Timestamped `bkpt_tests_`* dirs under `outputs/metrics/`, notebook runs under `outputs/notebooks/`, logs under `outputs/logs/`.                                               |
 
 
 
 
 ### Key result type
 
-Runs accumulate into `SegmentResults`: breakpoints (`bkpts`), invalid breakpoints, per-bkpt stats, hierarchy, labels, and optional `persistence`, `low_confidence_bkpts`, `stability_score`, `bkpt_ci`, and `panel_support` from deferred / product stages.
+Runs accumulate into `SegmentResults`: breakpoints (`bkpts`), invalid breakpoints, per-bkpt stats, hierarchy, labels, and optional `persistence`, `low_confidence_bkpts`, `stability_score`, `bkpt_ci`, and `panel_support` from deferred / product stages, plus optional `regime_zscores` and `forecast` from the opt-in `zscore` / `forecast` stages when you enable them (see [Opt-in stages](#opt-in-stages-zscore--bkpt_selection--forecast)).
 
 ### Config split
 
-Algo configs (`config/graph1|graph2/*.yaml`) hold `algo`, `test`, `metrics`, and optional `robustness`, `stability`, `uncertainty`, `export`, `events`, `streaming`, `panel`, `retrain`, and `log` sections. Source configs (`config/sources/*.yaml`) describe only how to load or generate the feature DataFrame. That separation lets you reuse the same detector settings across synthetic smoke data and production DuckDB extracts without code changes.
+Algo configs (`config/graph1|graph2/*.yaml`) hold `algo`, `test`, `metrics`, and optional `robustness`, `stability`, `uncertainty`, `export`, `events`, `streaming`, `panel`, `zscore`, `bkpt_selection`, `forecast`, `retrain`, and `log` sections. Source configs (`config/sources/*.yaml`) describe only how to load or generate the feature DataFrame. That separation lets you reuse the same detector settings across synthetic smoke data and production DuckDB extracts without code changes.
 
 Set `algo.detection_backend: [classical]` and `algo.regime_detection_algorithm: [kmeans|hmm|…]` for hard-label Graph 1 (see `config/graph1/classical_*.yaml`). Default is `kernel_ruptures`.
 
@@ -481,6 +484,9 @@ Prefer `import gulfstream` over pipeline internals (`run_graph1`, Hamilton nodes
 | **score_method**                               | Graph 2 feature×regime heatmap scorer (`retrain.score_method`)                                               |
 | **covering / F1 / ARI**                        | Breakpoint-set metrics: interval covering, precision/recall/F1, adjusted Rand index                          |
 | **regimes_df**                                 | Start/End/Regime(+ hierarchy) table used to seed Graph 2                                                     |
+| **regime-aware z-score**                       | Mahalanobis z-vector whitened by per-regime (not global) covariance (`zscore.enabled`)                       |
+| **bkpt_selection**                             | Opt-in elbow/LASSO learning of `algo.regimes` from the data, before detection runs                           |
+| **forecast**                                   | Opt-in post-regime forecasting stage (`forecast.enabled`): XGBoost or TCN                                    |
 
 
 ---
@@ -724,6 +730,75 @@ res = detect_regimes_panel(df, params)              # joint panel consensus
 ```
 
 Configs: `config/graph1/graph1_streaming_expanding.yaml`, `graph1_panel_joint.yaml`, `graph1_uncertainty_bands.yaml`, `graph1_export_events.yaml`.
+
+### Opt-in stages (`zscore` / `bkpt_selection` / `forecast`)
+
+Three more config sections, all **disabled by default** — enabling one never changes what a
+plain `detect_regimes()` / `refine_regimes()` call does today. Ported from an internal
+`represent` prototype and rewritten to gulfstream's polars/pydantic conventions; see
+`notebooks/06_opt_in_stages_workflow.ipynb` for a full before/after walkthrough on real
+equity data.
+
+
+| Section | Stage | Wired into | Notes |
+| ------- | ----- | ---------- | ----- |
+| `zscore` | Regime-aware Mahalanobis z-vectors (`gulfstream.metrics.regime_zscores`) | `pipelines._shared.produce_all_metrics` | `method`: `pooled` (default) / `covariance_aware` / `mixture` / `mahalanobis_weights` |
+| `bkpt_selection` | Elbow / LASSO breakpoint-count learning (`gulfstream.detection.bkpt_selection`) | Top of `run_graph1` / `run_graph2`, before detection runs | Overrides `algo.regimes`; classical backend only (see caveat below) |
+| `forecast` | Post-regime forecasting (`gulfstream.forecast`) | `pipelines._shared.produce_all_metrics` | `method`: `xgboost` (single target) or `tcn` (all feature columns, `lightning.pytorch.LightningModule`) |
+
+
+```yaml
+zscore:
+  enabled: true
+  method: pooled       # covariance_aware | mixture | pooled | mahalanobis_weights
+  reg: 1.0e-8           # ridge shrinkage for regime covariances
+
+bkpt_selection:
+  enabled: true
+  method: elbow        # elbow | lasso
+  k_max: 10
+  nu: 0.05              # elbow sensitivity — larger favors fewer breakpoints
+
+forecast:
+  enabled: true
+  method: xgboost       # xgboost | tcn
+  target: my_feature_col  # xgboost only; defaults to the first feature column
+  future_steps: 10
+  xgboost:
+    n_lags: 30
+    n_estimators: 100
+  tcn:
+    seq_length: 30
+    num_channels: [25, 25, 25, 25, 25, 25, 25]
+    max_epochs: 20
+```
+
+```python
+from gulfstream import detect_regimes, refine_regimes
+
+params = {**base_params, "bkpt_selection": {"enabled": True, "method": "elbow", "k_max": 8}}
+res = detect_regimes(df, params)  # algo.regimes learned from the data before detection runs
+
+g2_params = {**base_params, "zscore": {"enabled": True}, "forecast": {"enabled": True, "method": "xgboost", "target": "f0"}}
+refined = refine_regimes(df, g2_params, seed=res)
+refined.regime_zscores  # {"method": "pooled", "z": ndarray, "row_scores": ndarray, "reg": ...}
+refined.forecast        # {"method": "xgboost", "metrics": {...}, "future": ndarray, ...}
+```
+
+**Return-value caveat:** `zscore` / `forecast` only reach the object `refine_regimes()`
+(Graph 2) returns, or a result you enrich yourself via
+`gulfstream.pipelines._shared.produce_all_metrics(df, res, params)`. `detect_regimes()`
+(Graph 1) returns the deduped single-pass result rather than the grid-enriched one, so it
+does not carry `regime_zscores` / `forecast` by default — `bkpt_selection` is unaffected
+by this since it acts *before* detection runs.
+
+**Known gap:** `bkpt_selection` currently only reaches the **classical** backend
+(`algo.regimes`, read directly by `kmeans` / `hmm` / `ms_var` / …) — the kernel_ruptures
+backend's grid/case-param assembly doesn't thread a global breakpoint-count override
+through to `find_and_test_bkpts` (a pre-existing gap in that plumbing, unrelated to this
+feature).
+
+New dependencies: `xgboost`, `pytorch-tcn`.
 
 ### Roadmap (suggested next)
 

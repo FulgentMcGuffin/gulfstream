@@ -36,6 +36,11 @@ class SegmentResults:
     panel_support: dict[int, float] = field(default_factory=dict)
     # Optional plotnine figures keyed by name (e.g. Graph 2 retrain heatmaps)
     plots: dict[str, Any] = field(default_factory=dict)
+    # Opt-in stages (all None unless enabled in Config; see gulfstream.metrics.regime_zscores,
+    # gulfstream.detection.bkpt_selection, gulfstream.forecast.stage)
+    regime_zscores: dict[str, Any] | None = None
+    bkpt_selection_info: dict[str, Any] | None = None
+    forecast: dict[str, Any] | None = None
 
 
 @dataclass

@@ -10,9 +10,11 @@ import polars as pl
 from gulfstream.common import frames
 from gulfstream.common.results import SegmentResults
 from gulfstream.detection import trees as bkpt_trees
+from gulfstream.forecast import stage as forecast_stage
 from gulfstream.metrics import explainability as explainability_tools
 from gulfstream.metrics import insights as post_information_visualization
 from gulfstream.metrics import regime_plots as regime_visualization_tools
+from gulfstream.metrics import regime_zscores as regime_zscore_tools
 from gulfstream.metrics import robustness
 from gulfstream.metrics import stability
 from gulfstream.metrics import transitions as transition_matrices
@@ -89,6 +91,9 @@ def produce_all_metrics(df: pl.DataFrame, res: SegmentResults, params: dict) -> 
     res = robustness.evaluate_robustness(df, params, res)
     res = stability.evaluate_stability(df, params, res)
     res = uncertainty.evaluate_uncertainty(df, params, res)
+    # Opt-in stages (no-ops unless explicitly enabled in config; see AGENTS/CLAUDE.md).
+    res = regime_zscore_tools.evaluate_regime_zscores(df, params, res)
+    res = forecast_stage.evaluate_forecast(df, params, res)
 
     if params["metrics"].get("plot"):
         regime_visualization_tools.produce_all_regime_visualization_tools(df, params, res)

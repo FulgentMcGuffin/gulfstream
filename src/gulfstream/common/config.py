@@ -14,10 +14,12 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from gulfstream.common.options import (
+    BkptSelectionMethod,
     ClassicalDetector,
     DetectionBackend,
     DimredMethod,
     FeatureMapApprox,
+    ForecastMethod,
     GammaMethod,
     HyperparamMethod,
     MetricsMode,
@@ -28,6 +30,7 @@ from gulfstream.common.options import (
     RetrainScoreMethod,
     SearchMethod,
     StatTest,
+    ZScoreMethod,
 )
 
 
@@ -315,6 +318,77 @@ class EventsConfig(BaseModel):
     append: bool = True
 
 
+class ZScoreConfig(BaseModel):
+    """Regime-aware Mahalanobis z-vectors, opt-in post-processing (``zscore`` section).
+
+    Disabled by default — Graph 1 / Graph 2 execution is unchanged unless
+    ``enabled: true`` is set. See :mod:`gulfstream.metrics.regime_zscores`.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    enabled: bool = False
+    method: ZScoreMethod | str = ZScoreMethod.POOLED
+    reg: float = 1e-8
+
+
+class BkptSelectionConfig(BaseModel):
+    """Elbow / LASSO breakpoint-count learning, opt-in pre-processing (``bkpt_selection`` section).
+
+    Disabled by default. When enabled, overrides ``algo.regimes`` before the
+    detection grid runs — reaches the classical backend (kmeans, HMM, MS-VAR,
+    etc.), which reads ``algo.regimes`` directly; the kernel_ruptures backend
+    does not currently thread a global breakpoint-count override through its
+    grid assembly, so this is a no-op there today. See
+    :mod:`gulfstream.detection.bkpt_selection`.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    enabled: bool = False
+    method: BkptSelectionMethod | str = BkptSelectionMethod.ELBOW
+    k_max: int = 10
+    nu: float = 0.05
+
+
+class XGBoostForecastConfig(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    n_lags: int = 30
+    train_split: float = 0.8
+    n_estimators: int = 100
+
+
+class TCNForecastConfig(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    seq_length: int = 30
+    num_channels: list[int] = Field(default_factory=lambda: [25] * 7)
+    kernel_size: int = 2
+    dropout: float = 0.2
+    learning_rate: float = 1e-3
+    batch_size: int = 64
+    max_epochs: int = 20
+    train_split: float = 0.8
+
+
+class ForecastConfig(BaseModel):
+    """Post-regime forecasting, opt-in post-processing (``forecast`` section).
+
+    Disabled by default. Fits on the full series (not per-regime). See
+    :mod:`gulfstream.forecast`.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    enabled: bool = False
+    method: ForecastMethod | str = ForecastMethod.XGBOOST
+    target: str | None = None  # XGBoost only; None -> first feature column
+    future_steps: int = 10
+    xgboost: XGBoostForecastConfig = Field(default_factory=XGBoostForecastConfig)
+    tcn: TCNForecastConfig = Field(default_factory=TCNForecastConfig)
+
+
 class RetrainConfig(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -348,6 +422,9 @@ class Config(BaseModel):
     uncertainty: UncertaintyConfig = Field(default_factory=UncertaintyConfig)
     export: ExportConfig = Field(default_factory=ExportConfig)
     events: EventsConfig = Field(default_factory=EventsConfig)
+    zscore: ZScoreConfig = Field(default_factory=ZScoreConfig)
+    bkpt_selection: BkptSelectionConfig = Field(default_factory=BkptSelectionConfig)
+    forecast: ForecastConfig = Field(default_factory=ForecastConfig)
     retrain: RetrainConfig | None = None
 
     @model_validator(mode="before")
@@ -366,6 +443,9 @@ class Config(BaseModel):
         data.setdefault("uncertainty", {"enabled": False})
         data.setdefault("export", {})
         data.setdefault("events", {"enabled": False})
+        data.setdefault("zscore", {"enabled": False})
+        data.setdefault("bkpt_selection", {"enabled": False})
+        data.setdefault("forecast", {"enabled": False})
         return data
 
     def to_params(self) -> dict[str, Any]:

@@ -293,6 +293,7 @@ def _targeted_retrain(df_full: pl.DataFrame, params: dict) -> SegmentResults | N
 def run_graph2(df: pl.DataFrame, params: dict) -> SegmentResults | None:
     """Public Graph 2 entry: run targeted retrain on a user-supplied feature DF."""
     from gulfstream.common.config import coerce_params
+    from gulfstream.detection.bkpt_selection import apply_bkpt_selection
 
     try:
         params = coerce_params(params)
@@ -302,4 +303,10 @@ def run_graph2(df: pl.DataFrame, params: dict) -> SegmentResults | None:
     if "retrain" not in params or params.get("retrain") is None:
         logger.error("'retrain' section is required for Graph 2.")
         return None
+    # Opt-in: learns algo.regimes from the data instead of using the configured
+    # value; no-op unless bkpt_selection.enabled is set (see AGENTS/CLAUDE.md).
+    try:
+        params = apply_bkpt_selection(df, params)
+    except Exception:
+        logger.exception("bkpt_selection stage failed; continuing with configured algo.regimes.")
     return _targeted_retrain(df, params)

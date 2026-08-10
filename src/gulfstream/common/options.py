@@ -205,6 +205,29 @@ class RetrainScoreMethod(StrEnum):
     MMD_SPLIT = "mmd_split"
 
 
+class ZScoreMethod(StrEnum):
+    """Regime-aware z-vector whitening method (``zscore.method``)."""
+
+    COVARIANCE_AWARE = "covariance_aware"
+    MAHALANOBIS_WEIGHTS = "mahalanobis_weights"
+    MIXTURE = "mixture"
+    POOLED = "pooled"
+
+
+class BkptSelectionMethod(StrEnum):
+    """Breakpoint-count learning method (``bkpt_selection.method``)."""
+
+    ELBOW = "elbow"
+    LASSO = "lasso"
+
+
+class ForecastMethod(StrEnum):
+    """Post-regime forecasting backend (``forecast.method``)."""
+
+    XGBOOST = "xgboost"
+    TCN = "tcn"
+
+
 def values(enum_cls: type[StrEnum]) -> list[str]:
     """Plain string values of an option enum (for messages and validators)."""
     return [str(m) for m in enum_cls]
