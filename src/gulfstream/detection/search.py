@@ -1,6 +1,6 @@
-"""Candidate breakpoint search: Wild Binary Segmentation and BOCPD.
+"""Candidate breakpoint search: Wild Binary Segmentation, BOCPD, and MOSUM.
 
-These supplement ruptures PELT / Binseg / BottomUp inside
+These supplement ruptures PELT / Binseg / BottomUp / KernelCPD inside
 :func:`gulfstream.detection.algorithm.candidate_breakpoints`.
 """
 from __future__ import annotations
@@ -297,3 +297,67 @@ def bayesian_online_changepoint_detection(
         means, kappas, alphas, betas = new_means, new_kappas, new_alphas, new_betas
 
     return [int(b) for b in candidates if 0 < b < n - 1]
+
+
+def moving_sum_scanner(
+    signal: np.ndarray,
+    *,
+    bandwidth: int = 20,
+    n_bkps: int | None = None,
+    min_size: int = 10,
+    threshold: float | None = None,
+) -> list[int]:
+    """MOSUM (moving-sum) multiple change-point candidates.
+
+    Eichinger & Kirch style two-window scanner: slides a fixed-width window of
+    length ``bandwidth`` across the (PCA-projected) series and compares the
+    mean of the trailing window to the mean of the leading window at every
+    point. The statistic is the scaled Euclidean norm of that mean shift;
+    local maxima clearing ``threshold`` (default: robust median + MAD) are
+    reported as candidates, separated by at least ``bandwidth`` (refractory
+    period). Caps at the ``n_bkps`` strongest candidates when set.
+    """
+    X = _project(_as_2d(signal))
+    n, d = X.shape
+    G = max(int(min_size), int(bandwidth))
+    if n < 2 * G:
+        return []
+    if n_bkps is None:
+        n_bkps = max(1, n // 50)
+
+    csum = np.vstack([np.zeros((1, d)), np.cumsum(X, axis=0)])
+
+    def window_mean(a: int, b: int) -> np.ndarray:
+        return (csum[b] - csum[a]) / max(b - a, 1)
+
+    stat = np.full(n, -np.inf)
+    for t in range(G, n - G):
+        mean_l = window_mean(t - G, t)
+        mean_r = window_mean(t, t + G)
+        stat[t] = float(np.sqrt(G / 2.0) * np.linalg.norm(mean_r - mean_l))
+
+    finite = stat[np.isfinite(stat)]
+    if finite.size == 0:
+        return []
+    if threshold is None:
+        med = float(np.median(finite))
+        mad = float(np.median(np.abs(finite - med))) + 1e-12
+        threshold = med + 3.0 * mad * 1.4826
+
+    candidates: list[tuple[int, float]] = []
+    t = G
+    while t < n - G:
+        if stat[t] >= threshold:
+            window_end = min(n - G, t + G)
+            local = stat[t:window_end]
+            peak = t + int(np.argmax(local))
+            candidates.append((peak, float(stat[peak])))
+            t = peak + G  # refractory period — no two breaks closer than the bandwidth
+        else:
+            t += 1
+
+    if not candidates:
+        return []
+    candidates.sort(key=lambda c: -c[1])
+    candidates = candidates[: max(1, int(n_bkps))]
+    return sorted(int(b) for b, _ in candidates if 0 < b < n - 1)

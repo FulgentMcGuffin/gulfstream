@@ -98,6 +98,8 @@ class AlgoConfig(BaseModel):
     bocpd_hazard: list[float] = Field(default_factory=list)
     bocpd_threshold: list[float] = Field(default_factory=list)
     bocpd_max_run: list[int | None] = Field(default_factory=list)
+    mosum_bandwidth: list[int] = Field(default_factory=list)
+    mosum_threshold: list[float | None] = Field(default_factory=list)
 
     @field_validator(
         "dimred",
@@ -136,6 +138,8 @@ class AlgoConfig(BaseModel):
         "bocpd_hazard",
         "bocpd_threshold",
         "bocpd_max_run",
+        "mosum_bandwidth",
+        "mosum_threshold",
         mode="before",
     )
     @classmethod

@@ -68,6 +68,8 @@ class SearchMethod(StrEnum):
     BOTTOMUP = "bottomup"
     WBS = "wbs"
     BOCPD = "bocpd"
+    MOSUM = "mosum"
+    KCP = "kcp"
 
 
 class DetectionBackend(StrEnum):

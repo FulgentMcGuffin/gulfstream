@@ -7,7 +7,7 @@ Gulfstream implements pipelines for detecting structural breaks between time ser
 Two pipeline modes share one CLI / API surface (`--mode graph1|graph2`):
 
 - **Feature engineering (optional)** — Data can be fed in raw (leaving feature engineering to the user) or the user can supply their own feature engineering method or reuse internally available methods, see `[config/sources](config/sources/)` for examples. We also provide short-hand evaluation expressions (which can include user provided functions) for the creation of features through the use of [Panelyzer](https://github.com/FulgentMcGuffin/panelyzer), see `[notebook_ycs_panelyzer.yaml](config/sources/notebook_ycs_panelyzer.yaml)`.
-- **Graph 1** — one-shot regime detection over the full series. Default backend (`algo.detection_backend: kernel_ruptures`): features → PCA/kPCA/DMD → RFF → ruptures (PELT / Binseg / BottomUp / WBS / BOCPD) → MMD, energy-distance, or other `test.choice` methods → postprocess, then optional plots, insights, explainability, robustness, stability, uncertainty, Excel export, and NDJSON events. Set `detection_backend: classical` to use hard-label detectors (`ClassicalDetector`: k-means, HMM, jump model, sticky HDP-HMM, GARCH, MS-VAR, …) instead of the ruptures+MMD stack.
+- **Graph 1** — one-shot regime detection over the full series. Default backend (`algo.detection_backend: kernel_ruptures`): features → PCA/kPCA/DMD → RFF → ruptures (PELT / Binseg / BottomUp / WBS / BOCPD / MOSUM / KCP) → MMD, energy-distance, or other `test.choice` methods → postprocess, then optional plots, insights, explainability, robustness, stability, uncertainty, Excel export, and NDJSON events. Set `detection_backend: classical` to use hard-label detectors (`ClassicalDetector`: k-means, HMM, jump model, sticky HDP-HMM, GARCH, MS-VAR, …) instead of the ruptures+MMD stack.
 - **Graph 2** — iterative refinement of a Graph 1 segmentation: build a feature×regime score heatmap (`retrain.score_method`, default L2), pick the worst regime and features, re-run detection on that slice, merge breakpoints, and repeat until the score is below `threshold` or `max_iter` is hit (works with either backend).
 - **Opt-in stages (disabled by default)** — regime-aware Mahalanobis z-scores, elbow-method breakpoint-count learning, and post-regime forecasting (XGBoost / TCN) are wired into both graphs as `zscore` / `bkpt_selection` / `forecast` config sections that default to `enabled: false`, so leaving them alone reproduces today's behavior exactly. See [Opt-in stages](#opt-in-stages-zscore--bkpt_selection--forecast) below and `notebooks/06_opt_in_stages_workflow.ipynb` for a before/after walkthrough.
 
@@ -81,9 +81,11 @@ uv run python -m gulfstream.cli --mode graph1 --config config/graph1/graph1_pane
 uv run python -m gulfstream.cli --mode graph1 --config config/graph1/graph1_uncertainty_bands.yaml --source-config config/sources/synthetic.yaml
 uv run python -m gulfstream.cli --mode graph1 --config config/graph1/graph1_export_events.yaml --source-config config/sources/synthetic.yaml
 
-# Alternate candidate search (WBS / BOCPD)
+# Alternate candidate search (WBS / BOCPD / MOSUM / KCP)
 uv run python -m gulfstream.cli --mode graph1 --config config/graph1/graph1_wbs_search.yaml --source-config config/sources/synthetic.yaml
 uv run python -m gulfstream.cli --mode graph1 --config config/graph1/graph1_bocpd_search.yaml --source-config config/sources/synthetic.yaml
+uv run python -m gulfstream.cli --mode graph1 --config config/graph1/graph1_mosum_search.yaml --source-config config/sources/synthetic.yaml
+uv run python -m gulfstream.cli --mode graph1 --config config/graph1/graph1_kcp_search.yaml --source-config config/sources/synthetic.yaml
 ```
 
 Dimred options for Graph 1 / Graph 2 configs:
@@ -160,7 +162,7 @@ For guided walkthroughs, see `[notebooks/](notebooks/)`. `01` / `02` use user-su
 | Part | Focus                                                                                                             |
 | ---- | ----------------------------------------------------------------------------------------------------------------- |
 | A–C  | PCA / kPCA / DMD — Graph 1 + Graph 2                                                                              |
-| D    | Search methods (`SearchMethod`: PELT / Binseg / BottomUp / WBS / BOCPD)                                           |
+| D    | Search methods (`SearchMethod`: PELT / Binseg / BottomUp / WBS / BOCPD / MOSUM / KCP)                             |
 | E    | Statistical tests (`StatTest`: energy / MMD / Hotelling / CUSUM / …)                                              |
 | F    | ESS window hyperparameter                                                                                         |
 | G    | Classical hard-label detectors (`detection_backend: classical`) + Graph 2                                         |
@@ -241,7 +243,7 @@ flowchart TB
 
 | Stage                  | What it does                                                                                                                                                                                                                                                                   | Why it exists                                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| **A — Core detection** | Reduce dimensions, map to a kernel feature space, propose breakpoints with ruptures (PELT / Binseg / BottomUp / WBS / BOCPD), accept/reject with `test.choice` (MMD / energy / …), then clean segments.                                                                        | Produce a single segmentation (`bkpts`, labels, hierarchy, stats) that is the baseline for everything else. |
+| **A — Core detection** | Reduce dimensions, map to a kernel feature space, propose breakpoints with ruptures (PELT / Binseg / BottomUp / WBS / BOCPD / MOSUM / KCP), accept/reject with `test.choice` (MMD / energy / …), then clean segments.                                                                        | Produce a single segmentation (`bkpts`, labels, hierarchy, stats) that is the baseline for everything else. |
 | **B — Metrics**        | Plot regimes (optional CI ribbons), feature×regime insights, regime distances/clusters, hierarchy trees, decision-tree explanations, transition probabilities; optionally perturb HPs (robustness) or drop sources/tenors/windows (stability); optional Excel / NDJSON export. | Turn raw breakpoints into interpretable, stress-tested outputs under `outputs/metrics/`.                    |
 
 
@@ -374,7 +376,7 @@ gulfstream/
 | **Config**              | Pydantic `Config` models + `StrEnum` options (`common/config.py`, `common/options.py`). YAML keys unchanged.                                                                  |
 | **Data**                | Build a dated feature matrix from DuckDB/SQLite, parquet/CSV, or synthetic/faker generators. No detection logic.                                                              |
 | **Pipelines**           | Mode orchestrators (`run_graph1` / `run_graph2`) plus classical backend helper, `single_pass`, streaming, and panel joint. Linear kernel core via Hamilton.                   |
-| **Detection**           | Ruptures search (PELT / Binseg / BottomUp / WBS / BOCPD) + `test.choice` validation + hyperparams + postprocess; or classical hard-label detectors. Also opt-in `bkpt_selection` (elbow/LASSO breakpoint-count learning). |
+| **Detection**           | Ruptures search (PELT / Binseg / BottomUp / WBS / BOCPD / MOSUM / KCP) + `test.choice` validation + hyperparams + postprocess; or classical hard-label detectors. Also opt-in `bkpt_selection` (elbow/LASSO breakpoint-count learning). |
 | **Dimred / features**   | Classical and model-based embeddings; RFF / Nyström maps.                                                                                                                      |
 | **Metrics**             | Evaluation (covering, F1, ARI, …), plots (incl. CI ribbons), Graph 2 `regime_scores`, opt-in `regime_zscores` (Mahalanobis z-vectors), Excel writers, uncertainty, robustness, stability. |
 | **Forecast**            | Opt-in post-regime forecasting (`forecast.enabled`) — XGBoost lag-feature and TCN (`lightning.pytorch.LightningModule`) one-step-ahead forecasters.                           |
@@ -473,7 +475,7 @@ Prefer `import gulfstream` over pipeline internals (`run_graph1`, Hamilton nodes
 | **energy_distance**                            | Distribution-free two-sample test (no kernel bandwidth)                                                      |
 | **hotelling_t2 / multivariate_cusum / ks_pca** | Parametric / score-based breakpoint tests (`test.choice`)                                                    |
 | **mmd_linear**                                 | Gretton linear-time MMD² estimator                                                                           |
-| **PELT / Binseg / BottomUp / WBS / BOCPD**     | Candidate breakpoint search (`algo.search_method`)                                                           |
+| **PELT / Binseg / BottomUp / WBS / BOCPD / MOSUM / KCP** | Candidate breakpoint search (`algo.search_method`)                                                  |
 | **detection_backend**                          | `kernel_ruptures` (default) or `classical` hard-label detectors                                              |
 | **classical detector**                         | Hard-label method via `algo.regime_detection_algorithm` (k-means, HMM, jump_model, sticky_hdp_hmm, garch, …) |
 | **ESS window**                                 | Data-driven MMD window from effective sample size (`test.window.method: ess`)                                |
@@ -569,26 +571,32 @@ Configs: `config/graph1/classical_*.yaml`.
 ### Search (`algo.search_method`)
 
 
-| Method                   | YAML value | Notes                                                          |
-| ------------------------ | ---------- | -------------------------------------------------------------- |
-| PELT                     | `pelt`     | Default — exact segmentation with penalty                      |
-| Binary segmentation      | `binseg`   | Greedy top-down splits                                         |
-| Bottom-up                | `bottomup` | Agglomerative merge of segments                                |
-| Wild Binary Segmentation | `wbs`      | Fryzlewicz WBS — random-interval CUSUM (good for close breaks) |
-| Bayesian Online CPD      | `bocpd`    | Adams–MacKay online run-length posterior peaks                 |
+| Method                    | YAML value | Notes                                                                    |
+| ------------------------- | ---------- | ------------------------------------------------------------------------- |
+| PELT                      | `pelt`     | Default — exact segmentation with penalty                                 |
+| Binary segmentation       | `binseg`   | Greedy top-down splits                                                    |
+| Bottom-up                 | `bottomup` | Agglomerative merge of segments                                           |
+| Wild Binary Segmentation  | `wbs`      | Fryzlewicz WBS — random-interval CUSUM (good for close breaks)            |
+| Bayesian Online CPD       | `bocpd`    | Adams–MacKay online run-length posterior peaks                           |
+| MOSUM (moving-sum)        | `mosum`    | Eichinger–Kirch two-window mean-shift scan; local-maxima candidates       |
+| Kernel change-point (KCP) | `kcp`      | Exact kernel DP segmentation (`ruptures.KernelCPD`) — multiple breaks/pass |
 
 
 ```yaml
 algo:
-  search_method: [wbs]       # or [bocpd] | [binseg] | [bottomup]
+  search_method: [wbs]       # or [bocpd] | [binseg] | [bottomup] | [mosum] | [kcp]
   wbs_n_intervals: [200]     # WBS only
   random_state: [42]
   # bocpd_hazard: [0.01]     # BOCPD only — expected run length ≈ 1/hazard
   # bocpd_threshold: [0.4]   # posterior mass on run length 0
   # bocpd_max_run: [200]     # truncate run-length support
+  # mosum_bandwidth: [25]    # MOSUM only — fixed two-window scan width
+  # mosum_threshold: [null]  # MOSUM only — default: robust median + MAD
+  # recursive_n_bkps: [5]    # let MOSUM/WBS/BOCPD/KCP propose >1 candidate per split
 ```
 
-Configs: `config/graph1/graph1_wbs_search.yaml`, `config/graph1/graph1_bocpd_search.yaml`.
+Configs: `config/graph1/graph1_wbs_search.yaml`, `config/graph1/graph1_bocpd_search.yaml`,
+`config/graph1/graph1_mosum_search.yaml`, `config/graph1/graph1_kcp_search.yaml`.
 
 ### Tests (`test.choice`)
 
@@ -805,7 +813,7 @@ New dependencies: `xgboost`, `pytorch-tcn`.
 
 | Level   | Candidates                                                                                                                                                                                                                |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Search  | Seeded / wild binary segmentation 2.0 (SBS); MOSUM / moving-sum scanners; kernel change-point (KCP)                                                                                                                       |
+| Search  | Seeded / wild binary segmentation 2.0 (SBS)                                                                                                                                                                              |
 | Tests   | Classifier two-sample test (C2ST); Cramér–von Mises; block-bootstrap MMD; Wasserstein / Sinkhorn two-sample                                                                                                               |
 | Product | Live tick / websocket ingest adapters; alert hooks when a new break is confirmed; conformal coverage calibration on synthetic holdouts; multi-resolution streaming (coarse→fine); Graph 2 warm-start from streaming state |
 | Ops     | Deterministic replay of streaming runs; latency / cost budgets per step                                                                                                                                                   |

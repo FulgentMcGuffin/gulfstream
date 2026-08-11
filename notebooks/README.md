@@ -8,18 +8,24 @@ Walkthroughs using the public `gulfstream` API.
 | [`02_equity_eod_workflow.ipynb`](02_equity_eod_workflow.ipynb) | User supplied equity data |
 | [`03_faker_hmm_workflow.ipynb`](03_faker_hmm_workflow.ipynb) | Faker HMM panel (~10y daily, 10 features, 4 regimes with 2 repeating; each regime = 2-state MVN HMM) |
 | [`04_parquet_hmm_workflow.ipynb`](04_parquet_hmm_workflow.ipynb) | Same HMM panel via parquet (`data/synthetic/hmm_panel.parquet`) |
-| [`05_ycs_panelyzer_workflow.ipynb`](05_ycs_panelyzer_workflow.ipynb) | Same YCS DuckDB window; features via panelyzer (Parts A–B only) |
+| [`05_ycs_panelyzer_workflow.ipynb`](05_ycs_panelyzer_workflow.ipynb) | Same YCS DuckDB window; features via panelyzer (Parts A–C only) |
 | [`06_opt_in_stages_workflow.ipynb`](06_opt_in_stages_workflow.ipynb) | Same equity EOD DuckDB data as `02`, smaller 8-ticker panel |
 
 Notebooks `01`–`05` each:
 
 - **Parts A–E** — PCA / kPCA / DMD / t-SNE / UMAP with Graph 1 (`run_single_segmentation`) + Graph 2 (`refine_regimes`)
 - **Parts F–N** — Search, tests, ESS window, classical detectors, TFT, curve/ICA dimred
+  - Search (Part F in `01`/`02`, Part D in `03`/`04`) now covers **six** `algo.search_method`
+    values: Binseg, BottomUp, WBS, BOCPD, MOSUM moving-sum scanner and
+    exact kernel change-point detection (KCP), each its own subsection
+    against the PELT baseline
 - **Part M** — Product: uncertainty bands + CI ribbon overlays, Excel export (`export.excel`), NDJSON event stream (`events`), streaming Graph 1, panel joint breakpoints
 - **Part N** — Graph 2 retrain scores (`retrain.score_method`): compare pick tables, then run Graph 2 with `mse_on_diff` / `factor_residual` / `energy_split` / `mmd_split`
-- **Comparison** — covering, **adjusted Rand index**, and breakpoint F1 (notebooks 03/04 score against **ground-truth** outer breakpoints)
+- **Comparison** — covering, **adjusted Rand index**, and breakpoint F1 (notebooks 03/04 score against **ground-truth** outer breakpoints); now also includes MOSUM/KCP rows
 
-`06` is shaped differently — see below.
+`05` stops after Part B's Graph 1 + Graph 2 pair, then adds a standalone **Part C**
+(C.1 MOSUM, C.2 KCP — Graph 1 only, no Graph 2 seeding) as its search demo, since it
+has no Part F/D of its own. `06` is shaped differently still — see below.
 
 ### 06 — opt-in stages (regime-aware z-scores, breakpoint-count learning, forecasting)
 
@@ -34,6 +40,12 @@ actual difference in result, not just that the code runs:
 | B | Elbow-method breakpoint-count learning (`gulfstream.detection.bkpt_selection`) | `bkpt_selection` | fixed `algo.regimes` vs learned count (classical k-means) |
 | C | XGBoost lag-feature forecast (`gulfstream.forecast.xgboost_forecast`) | `forecast` (`method: xgboost`) | vs a naive-persistence baseline |
 | D | TCN forecast (`gulfstream.forecast.tcn_forecast`) | `forecast` (`method: tcn`) | vs a naive-persistence baseline |
+
+Part E is a bonus section (not an opt-in stage — `algo.search_method` has always
+defaulted to `pelt`) that reuses the Part 3 baseline params and swaps only
+`algo.search_method` to `mosum` (E.1) then `kcp` (E.2) via `detect_regimes`
+directly, comparing breakpoints back against the PELT baseline with
+`breakpoint_precision_recall_f1`. It's folded into the Comparison summary table too.
 
 It loads its own small equity panel directly via DuckDB (no `config/sources/*.yaml`) and
 builds `Config` dicts inline rather than reading `config/graph1/*.yaml`, since the point is
@@ -74,3 +86,4 @@ Source YAMLs:
 
 - Product YAML: `config/graph1/graph1_export_events.yaml`, `graph1_streaming_expanding.yaml`, `graph1_panel_joint.yaml`, `graph1_uncertainty_bands.yaml`
 - Graph 2 score YAML: `config/graph2/full_graph2.yaml`, `graph2_score_diff.yaml`, `graph2_score_factor.yaml`, `graph2_score_energy.yaml`, `graph2_score_mmd.yaml`
+- Search example YAML: `config/graph1/graph1_wbs_search.yaml`, `graph1_bocpd_search.yaml`, `graph1_mosum_search.yaml`, `graph1_kcp_search.yaml` (used directly by `05`'s CLI-equivalents cell)

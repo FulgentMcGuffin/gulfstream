@@ -1,0 +1,89 @@
+"""MOSUM (moving-sum scanner) and KCP (kernel change-point) candidate search."""
+import numpy as np
+import pytest
+
+from gulfstream.detection.algorithm import candidate_breakpoints
+from gulfstream.detection.search import moving_sum_scanner
+
+
+def _two_regime_signal(n_per_regime: int = 60, gap: float = 10.0) -> np.ndarray:
+    rng = np.random.default_rng(0)
+    regime0 = rng.normal(loc=0.0, scale=0.1, size=n_per_regime)
+    regime1 = rng.normal(loc=gap, scale=0.1, size=n_per_regime)
+    return np.concatenate([regime0, regime1])
+
+
+def _three_regime_signal(n_per_regime: int = 60, gap: float = 10.0) -> np.ndarray:
+    rng = np.random.default_rng(1)
+    regime0 = rng.normal(loc=0.0, scale=0.1, size=n_per_regime)
+    regime1 = rng.normal(loc=gap, scale=0.1, size=n_per_regime)
+    regime2 = rng.normal(loc=0.0, scale=0.1, size=n_per_regime)
+    return np.concatenate([regime0, regime1, regime2])
+
+
+def test_moving_sum_scanner_detects_two_regime_break():
+    signal = _two_regime_signal()
+    n = signal.shape[0]
+    candidates = moving_sum_scanner(signal, bandwidth=15, n_bkps=1)
+    assert len(candidates) == 1
+    assert abs(candidates[0] - n // 2) <= 15
+
+
+def test_moving_sum_scanner_short_signal_returns_empty():
+    assert moving_sum_scanner(np.zeros(10), bandwidth=20) == []
+
+
+def test_moving_sum_scanner_respects_n_bkps_cap():
+    signal = _three_regime_signal()
+    candidates = moving_sum_scanner(signal, bandwidth=15, n_bkps=1)
+    assert len(candidates) <= 1
+    candidates_many = moving_sum_scanner(signal, bandwidth=15, n_bkps=5)
+    assert len(candidates_many) <= 5
+    assert candidates_many == sorted(candidates_many)
+
+
+def test_candidate_breakpoints_dispatches_mosum():
+    signal = _three_regime_signal()
+    bkpts = candidate_breakpoints(
+        signal,
+        {"kernel": "rbf", "gamma": 1.0},
+        search_method="mosum",
+        min_size=10,
+        algo_params={"mosum_bandwidth": [15]},
+        n_bkps=2,
+    )
+    assert 0 < len(bkpts) <= 2
+    assert bkpts == sorted(bkpts)
+
+
+def test_candidate_breakpoints_dispatches_kcp():
+    signal = _three_regime_signal()
+    bkpts = candidate_breakpoints(
+        signal,
+        {"kernel": "rbf", "gamma": 1.0},
+        search_method="kcp",
+        min_size=10,
+        algo_params={},
+        n_bkps=2,
+    )
+    assert len(bkpts) == 2
+    assert bkpts == sorted(bkpts)
+    n = signal.shape[0]
+    # Both true breaks (~n/3, ~2n/3) should be recovered within a loose tolerance.
+    assert any(abs(b - n // 3) <= 15 for b in bkpts)
+    assert any(abs(b - 2 * n // 3) <= 15 for b in bkpts)
+
+
+def test_candidate_breakpoints_kcp_single_break_matches_dynp_quality():
+    signal = _two_regime_signal()
+    n = signal.shape[0]
+    bkpts = candidate_breakpoints(
+        signal,
+        {"kernel": "rbf", "gamma": 1.0},
+        search_method="kcp",
+        min_size=10,
+        algo_params={},
+        n_bkps=1,
+    )
+    assert len(bkpts) == 1
+    assert abs(bkpts[0] - n // 2) <= 5

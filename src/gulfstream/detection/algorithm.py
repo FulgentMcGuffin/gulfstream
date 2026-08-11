@@ -67,7 +67,7 @@ def candidate_breakpoints(
     algo_params: dict | None = None,
     n_bkps: int | None = None,
 ) -> list[int]:
-    """Find candidate breakpoints via PELT, Binseg, BottomUp, WBS, or BOCPD."""
+    """Find candidate breakpoints via PELT, Binseg, BottomUp, WBS, BOCPD, MOSUM, or KCP."""
     from gulfstream.detection import search as search_mod
 
     cost, cost_params = _cost_and_params(kernel_params)
@@ -76,7 +76,15 @@ def candidate_breakpoints(
     algo_params = algo_params or {}
     n_bkps = max(1, n // 50) if n_bkps is None else max(1, int(n_bkps))
     try:
-        if n_bkps == 1 and method in (SearchMethod.PELT, SearchMethod.BOCPD, SearchMethod.WBS, "wbs", "bocpd"):
+        if n_bkps == 1 and method in (
+            SearchMethod.PELT,
+            SearchMethod.BOCPD,
+            SearchMethod.WBS,
+            SearchMethod.MOSUM,
+            "wbs",
+            "bocpd",
+            "mosum",
+        ):
             algo = rpt.Dynp(model=cost, params=cost_params, min_size=min_size, jump=5)
             bkpts = algo.fit_predict(signal, n_bkps=1)
         elif method == SearchMethod.BINSEG:
@@ -114,6 +122,22 @@ def candidate_breakpoints(
                 max_run=None if max_run is None else int(max_run),
                 min_size=min_size,
             )
+        elif method == SearchMethod.MOSUM or method == "mosum":
+            bandwidths = algo_params.get("mosum_bandwidth", [20])
+            thresholds = algo_params.get("mosum_threshold", [None])
+            bw = int(bandwidths[0] if isinstance(bandwidths, list) else bandwidths)
+            thr = thresholds[0] if isinstance(thresholds, list) else thresholds
+            bkpts = search_mod.moving_sum_scanner(
+                signal,
+                bandwidth=bw,
+                n_bkps=n_bkps,
+                min_size=min_size,
+                threshold=None if thr is None else float(thr),
+            )
+        elif method == SearchMethod.KCP or method == "kcp":
+            kernel_name = "rbf" if cost == "rbf" else "linear"
+            algo = rpt.KernelCPD(kernel=kernel_name, params=cost_params, min_size=min_size)
+            bkpts = algo.fit_predict(signal, n_bkps=n_bkps)
         else:
             algo = rpt.Pelt(model=cost, params=cost_params, min_size=min_size)
             pen = float(np.log(max(n, 2)) * np.std(signal) ** 2)
