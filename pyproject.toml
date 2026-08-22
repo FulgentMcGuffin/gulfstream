@@ -60,7 +60,7 @@ build-backend = "hatchling.build"
 packages = ["src/gulfstream"]
 
 [tool.uv]
-prerelease-mode = "allow"
+prerelease = "allow"
 
 [tool.uv.sources]
 framecache = { git = "https://github.com/FulgentMcGuffin/framecache.git" }
