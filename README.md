@@ -32,12 +32,53 @@ Single-pass segmentation — shared by Graph 2 and the robustness/stability stag
 ## Setup
 
 ```bash
-uv sync
+uv sync                  # library + CLI
+uv sync --extra gui      # adds the desktop app (PySide6)
 ```
 
+## Desktop app
 
+`gulfstream-gui` is a workflow builder for people who do not write Python. It walks
+through data → detection → refinement → prediction → checks, exposes **every**
+`Config` setting through guided forms with plain-English help, previews your data
+before you configure an algorithm against it, runs the pipeline, and shows the
+regimes it found.
+
+```bash
+uv run gulfstream-gui                              # start empty
+uv run gulfstream-gui my_analysis.gsflow.yaml      # open a saved workflow
+```
+
+A workflow saves to a single self-contained `.gsflow.yaml` holding the inlined data
+source, the full configuration for each stage, the random seed, and fingerprints of
+any external data files. It replays exactly — from the app, or without it:
+
+```bash
+uv run gulfstream-replay my_analysis.gsflow.yaml
+```
+
+Every run writes a dated folder under `outputs/runs/` containing the charts, the
+Excel workbook, the `source.yaml` and `config_<stage>.yaml` that were actually used
+(so the run also reproduces through `python -m gulfstream.cli`), and a `run.json`
+recording the results alongside the git revision and library versions that produced
+them. The app's Results step lists past runs and reopens any of them exactly as they
+were.
+
+Notes:
+
+- The GUI never runs a pipeline in-process. It launches `gulfstream-replay` as a
+  child process, so Stop is a real cancel and a crash in a native library cannot
+  take the window down.
+- **Show every setting** switches between the ~30 settings that usually matter and
+  the full surface. A test fails the build if any config field is unreachable.
+- Fields that are lists in the config are parameter *sweeps*; the Detection step
+  shows how many runs your choices imply before you start one.
+- Refinement's interactive mode, which prompts on stdin from the CLI, becomes a
+  dialog showing the feature×regime heatmap's suggestion.
 
 ## Run
+
+The CLI separates *what* you analyze from *how* you analyze it. A **source YAML** (`--source-config`) defines the input data; an **algo YAML** (`--config`) defines detection settings and post-run metrics. Use `--mode` to pick `graph1` or `graph2`. If you omit `--mode`, Graph 2 is selected automatically when the config contains a `retrain` section.
 
 The CLI separates *what* you analyze from *how* you analyze it. A **source YAML** (`--source-config`) defines the input data; an **algo YAML** (`--config`) defines detection settings and post-run metrics. Use `--mode` to pick `graph1` or `graph2`. If you omit `--mode`, Graph 2 is selected automatically when the config contains a `retrain` section.
 

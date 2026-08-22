@@ -7,6 +7,7 @@ Runtime-only state (Excel writers, image dirs, counters) lives on ``RunContext``
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,31 @@ from gulfstream.common.options import (
     StatTest,
     ZScoreMethod,
 )
+
+
+#: Sentinel meaning "pick sensible columns once the data is loaded".
+AUTO_FEATURES = "__auto__"
+
+
+def resolve_auto_features(
+    params: dict[str, Any],
+    feature_columns: Sequence[str],
+    *,
+    n_plot: int = 3,
+    n_explain: int = 5,
+) -> dict[str, Any]:
+    """Replace the ``__auto__`` sentinel in ``metrics`` with real column names.
+
+    Callers that load data before running (CLI, workflow runner) apply this so
+    downstream stages always see concrete columns. Mutates and returns ``params``.
+    """
+    metrics = params.setdefault("metrics", {})
+    cols = list(feature_columns)
+    for key, count in (("features_to_plot", n_plot), ("explainability_features", n_explain)):
+        current = metrics.get(key)
+        if not current or current == [AUTO_FEATURES] or current == AUTO_FEATURES:
+            metrics[key] = cols[: min(count, len(cols))]
+    return params
 
 
 def _as_list(v: Any) -> list:

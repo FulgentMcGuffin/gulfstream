@@ -41,8 +41,16 @@ dependencies = [
     "xgboost>=3.3.0",
 ]
 
+[project.optional-dependencies]
+# Desktop workflow builder. Kept optional so the library and CLI install without Qt.
+gui = [
+    "pyside6>=6.8",
+]
+
 [project.scripts]
 gulfstream = "gulfstream.cli:main"
+gulfstream-replay = "gulfstream.workflow.runner:main"
+gulfstream-gui = "gulfstream.gui.app:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -69,3 +77,6 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = [
+    "slow: spawns a real pipeline subprocess; excluded with -m 'not slow'",
+]

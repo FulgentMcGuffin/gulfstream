@@ -28,7 +28,11 @@ def _retrain_prep_dir(params: dict) -> tuple[str, str]:
     current_time = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     image_dir = os.path.join(metrics_dir, f"bkpt_tests_{current_time}")
     os.makedirs(image_dir, exist_ok=True)
-    relative_dir = os.path.relpath(image_dir, start=os.getcwd())
+    try:
+        relative_dir = os.path.relpath(image_dir, start=os.getcwd())
+    except ValueError:
+        # Windows: no relative path exists across drives (output on D:, cwd on C:).
+        relative_dir = image_dir
     sub_dir = os.path.join(image_dir, "0")
     os.makedirs(sub_dir, exist_ok=True)
     return relative_dir, sub_dir
@@ -128,12 +132,16 @@ def _finalize_results(
     if params_copy["metrics"].get("developer_mode", False):
         results_writers.report_performance(df_full, params_copy, proc_res, unproc_res)
 
+    # Always run, as Graph 1 does: produce_all_metrics gates its own plotting on
+    # metrics.plot, but also owns robustness, stability, uncertainty, z-scores,
+    # forecasting, and export/events. Skipping it when plot=false silently
+    # disabled every one of those stages.
     if plot:
         logger.info("Producing all explainability and visualization tools.")
-        # Ensure nested stages see robustness/stability toggles on params_copy.
-        params_copy["robustness"] = params.get("robustness") or {}
-        params_copy["stability"] = params.get("stability") or {}
-        produce_all_metrics(df_full, proc_res, params_copy)
+    # Ensure nested stages see robustness/stability toggles on params_copy.
+    params_copy["robustness"] = params.get("robustness") or {}
+    params_copy["stability"] = params.get("stability") or {}
+    proc_res = produce_all_metrics(df_full, proc_res, params_copy)
 
     if params_copy.get("results_writer") is not None:
         params_copy["results_writer"].close()

@@ -62,6 +62,29 @@ uv run jupyter lab notebooks
 
 Or open the `.ipynb` files in Cursor / VS Code with the project `.venv`.
 
+### No-code alternative: the desktop app
+
+Everything these notebooks configure in Python is also reachable from the desktop
+workflow builder, for colleagues who do not write code:
+
+```bash
+uv sync --extra gui
+uv run gulfstream-gui
+```
+
+It walks through data → detection → refinement → prediction → checks, exposing every
+`Config` setting through guided forms, and saves the whole workflow to a single
+`.gsflow.yaml` that replays exactly — with the app, or without it:
+
+```bash
+uv run gulfstream-replay my_analysis.gsflow.yaml
+```
+
+**Workflow → Start from a template** seeds it from the same `config/graph1/*.yaml` and
+`config/graph2/*.yaml` files these notebooks use, and **Workflow → Export for the command
+line** writes a `source.yaml` + `config_<stage>.yaml` pair you can hand back to
+`python -m gulfstream.cli`. See the [main README](../README.md#desktop-app) for details.
+
 ### Plotnine return helpers
 
 Each workflow notebook defines `run_g1` / `run_g2` helpers that optionally return plotnine `ggplot` objects for notebook inspection:

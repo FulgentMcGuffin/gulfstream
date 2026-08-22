@@ -11,6 +11,7 @@ from typing import Any
 
 import polars as pl
 
+from gulfstream.common import frames
 from gulfstream.common.config import Config, coerce_params
 from gulfstream.common.results import AlgoResults, SegmentResults
 from gulfstream.detection.time_index import get_regime_intervals
@@ -35,6 +36,86 @@ def load_features(
     """Load a dated feature matrix from a source YAML."""
     df, _source_type = _load_features(source_yaml, project_root=project_root)
     return df
+
+
+def describe_features(
+    df: pl.DataFrame,
+    *,
+    head: int = 10,
+    spark: int = 120,
+) -> dict[str, Any]:
+    """JSON-safe summary of a feature matrix for previews and reports.
+
+    Returns shape, date range, per-column statistics, head rows, and a
+    downsampled series per column suitable for sparklines.
+    """
+    feat_cols = frames.feature_columns(df)
+    dates = frames.date_strs(df) if frames.DATE_COL in df.columns else []
+    step = max(1, df.height // spark) if df.height else 1
+
+    columns: list[dict[str, Any]] = []
+    for name in feat_cols:
+        col = df[name]
+        numeric = col.dtype.is_numeric()
+        entry: dict[str, Any] = {
+            "name": name,
+            "dtype": str(col.dtype),
+            "nulls": int(col.null_count()),
+            "numeric": numeric,
+        }
+        if numeric and df.height:
+            entry.update(
+                min=_finite(col.min()),
+                max=_finite(col.max()),
+                mean=_finite(col.mean()),
+                std=_finite(col.std()),
+                spark=[_finite(v) for v in col.gather_every(step).to_list()],
+            )
+        columns.append(entry)
+
+    head_rows = [
+        {
+            k: (v if isinstance(v, (int, float, str, bool, type(None))) else str(v))
+            for k, v in row.items()
+        }
+        for row in df.head(head).to_dicts()
+    ]
+    return {
+        "rows": df.height,
+        "n_features": len(feat_cols),
+        "columns": columns,
+        "column_names": feat_cols,
+        "date_min": dates[0] if dates else None,
+        "date_max": dates[-1] if dates else None,
+        "dates_spark": dates[::step] if dates else [],
+        "head": head_rows,
+    }
+
+
+def preview_source(
+    source_yaml: str | Path,
+    *,
+    project_root: str | Path | None = None,
+    head: int = 10,
+) -> dict[str, Any]:
+    """Load a source and describe it without running detection.
+
+    Lets a front end show the user what their data actually looks like — shape,
+    date range, columns — before they configure an algorithm against it.
+    """
+    df, source_type = _load_features(source_yaml, project_root=project_root)
+    return {"source_type": source_type, **describe_features(df, head=head)}
+
+
+def _finite(value: Any) -> float | None:
+    """Coerce to a JSON-safe float; NaN/inf and non-numerics become None."""
+    import math
+
+    try:
+        f = float(value)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
 
 
 def detect_regimes(
@@ -136,6 +217,8 @@ def regime_intervals(
 
 __all__ = [
     "load_features",
+    "preview_source",
+    "describe_features",
     "detect_regimes",
     "detect_regimes_incremental",
     "detect_regimes_panel",

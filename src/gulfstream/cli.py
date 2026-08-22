@@ -5,7 +5,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from gulfstream.common import frames, utils
+from gulfstream.common import config, frames, utils
 from gulfstream.pipelines import graph1, graph2
 from gulfstream.pipelines.hamilton.driver import load_features
 
@@ -65,11 +65,6 @@ def main(argv: list[str] | None = None) -> int:
         img_dir=str(args.img_dir.resolve()),
         log_dir=str(args.log_dir.resolve()),
     )
-    if not params["metrics"].get("features_to_plot"):
-        params["metrics"]["features_to_plot"] = ["__auto__"]
-    if not params["metrics"].get("explainability_features"):
-        params["metrics"]["explainability_features"] = ["__auto__"]
-
     mode = _resolve_mode(args.mode, params)
     if mode == "graph2" and not params.get("retrain"):
         logger.error("Graph 2 mode requires a 'retrain' section in --config.")
@@ -79,12 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         args.source_config,
         project_root=_project_root(),
     )
-    feat_cols = frames.feature_columns(df)
-    n_feat = len(feat_cols)
-    if params["metrics"]["features_to_plot"] == ["__auto__"]:
-        params["metrics"]["features_to_plot"] = feat_cols[: min(3, n_feat)]
-    if params["metrics"]["explainability_features"] == ["__auto__"]:
-        params["metrics"]["explainability_features"] = feat_cols[: min(5, n_feat)]
+    config.resolve_auto_features(params, frames.feature_columns(df))
 
     logging.basicConfig(level=logging.INFO)
     logger.info(
