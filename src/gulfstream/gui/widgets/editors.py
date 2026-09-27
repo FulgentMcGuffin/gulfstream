@@ -541,7 +541,6 @@ _PRETTY_OPTIONS: dict[str, str] = {
     "lag_interval": "Lag interval",
     "rff": "Random Fourier features",
     "nystroem": "Nystroem",
-    "inv_rff": "Inverse random Fourier features",
     "mse_to_mean": "Distance from the regime average",
     "mad_to_median": "Distance from the regime median",
     "mse_on_diff": "Distance on period-to-period changes",

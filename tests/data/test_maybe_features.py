@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import polars as pl
@@ -60,7 +61,7 @@ def test_yield_features_via_abstracted_generator():
             "include_levels": True,
         },
     }
-    out = _maybe_features(raw, cfg)
+    out = _maybe_features(raw, cfg, root=Path("/tmp/gulfstream"))
     assert frames.DATE_COL in out.columns
     feat = frames.feature_columns(out)
     # Spreads / flies / vols appear beyond the raw columns.

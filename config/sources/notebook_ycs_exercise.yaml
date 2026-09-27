@@ -1,0 +1,15 @@
+type: duckdb
+db_path: "D:/data/duckdb/ycs_data.duckdb"
+rate_table: zero_rates
+sources: [DEU, ITA, FRA, GRC, ESP, PRT, NLD, BEL,  IRL, CHE, USA]
+tenors: [Y001p0, Y002p0, Y003p0, Y005p0, Y010p0, Y015p0, Y020p0, Y030p0]
+fx_pairs: [EURUSD, GBPUSD, USDCHF, USDJPY]
+fx_table: spotfx
+start_date: "2007-01-01"
+end_date: "2025-12-31"
+generate_features: true
+feature_generator: gulfstream.data.feature_generation.generate_yield_features
+feature_generator_kwargs:
+  vol_window: 60
+  corr_window: 60
+  include_levels: true    

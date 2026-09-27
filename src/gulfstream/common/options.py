@@ -115,7 +115,6 @@ class FeatureMapApprox(StrEnum):
 
     RFF = "rff"
     NYSTROEM = "nystroem"
-    INV_RFF = "inv_rff"
     RAW = "raw"
 
 

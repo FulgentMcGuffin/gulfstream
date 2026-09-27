@@ -13,6 +13,7 @@ dependencies = [
     "fastparquet>=2026.5.0",
     "framecache",
     "hmmlearn>=0.3.3",
+    "ipywidgets>=8.1.9",
     "lightning>=2.0",
     "matplotlib>=3.10.0",
     "mcp-data",

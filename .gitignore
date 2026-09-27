@@ -22,6 +22,10 @@ secrets.yaml
 # C extensions
 *.so
 
+# unvibecode
+shipready_results/
+shipready_results/** 
+
 # mex
 .mex/
 *mex_warnings.txt

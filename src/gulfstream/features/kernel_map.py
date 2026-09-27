@@ -20,14 +20,13 @@ SEEDS = [41, 42, 100, 200, 500]
 
 def map_data(
     df: pl.DataFrame,
-    method: Literal["rff", "nystroem", "raw", "inv_rff"],
+    method: Literal["rff", "nystroem", "raw"],
     **kwargs,
 ) -> MappingResults:
     handlers = {
         FeatureMapApprox.RFF: _rff_data,
         FeatureMapApprox.NYSTROEM: _nystroem_data,
         FeatureMapApprox.RAW: _raw_data,
-        FeatureMapApprox.INV_RFF: _rff_data,
     }
     handler = handlers.get(method)
     if not handler:
@@ -151,7 +150,6 @@ def _mapping_param_generator(params: dict):
     handlers = {
         FeatureMapApprox.RFF: _rff_param_generator,
         FeatureMapApprox.NYSTROEM: _nystroem_param_generator,
-        FeatureMapApprox.INV_RFF: _rff_param_generator,
         FeatureMapApprox.RAW: _raw_param_generator,
     }
     for method in params["algo"].get("feature_map_approx_method", []):

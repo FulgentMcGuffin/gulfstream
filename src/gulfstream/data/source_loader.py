@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib
+import inspect
 import logging
 from collections.abc import Callable
 from pathlib import Path
@@ -133,7 +134,12 @@ def _maybe_features(
     fn = resolve_feature_generator(spec)
     kwargs = dict(cfg.get("feature_generator_kwargs") or {})
     if root is not None and "project_root" not in kwargs:
-        kwargs["project_root"] = str(root)
+        sig = inspect.signature(fn)
+        accepts_project_root = "project_root" in sig.parameters or any(
+            p.kind is inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        )
+        if accepts_project_root:
+            kwargs["project_root"] = str(root)
     out = fn(raw, **kwargs)
     if not isinstance(out, pl.DataFrame):
         raise TypeError(
