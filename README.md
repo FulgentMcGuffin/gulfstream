@@ -677,7 +677,7 @@ setting. The default `iid` scheme keeps the historical row shuffle.
 | Field | Default | Values |
 | ----- | ------- | ------ |
 | `scheme` | `iid` | `iid` (independent rows) or `block` (circular blocks) |
-| `block_length` | `auto` | positive integer, or `auto` (`ceil(1 / (1 - rho))`, clipped to `[1, n/4]`) |
+| `block_length` | `auto` | positive integer, or `auto` (`ceil((1 + rho) / (1 - rho))`, the AR(1) integrated autocorrelation time, clipped to `[1, n/4]`) |
 
 ```yaml
 test:

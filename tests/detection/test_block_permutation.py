@@ -34,7 +34,7 @@ def _partition_into(seq: tuple[float, ...], blocks: list[tuple[float, ...]]) -> 
 def test_auto_block_length_uses_lag1_and_clips() -> None:
     column = np.random.default_rng(0).normal(size=80)
     rho = _lag1_autocorr(column)
-    expected = int(min(80 // 4, max(1, math.ceil(1.0 / (1.0 - rho)))))
+    expected = int(min(80 // 4, max(1, math.ceil((1.0 + rho) / (1.0 - rho)))))
     assert _auto_block_length(column.reshape(-1, 1)) == expected
     np.testing.assert_allclose(rho, np.corrcoef(column[:-1], column[1:])[0, 1])
 

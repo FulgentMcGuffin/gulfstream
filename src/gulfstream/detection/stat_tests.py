@@ -309,10 +309,12 @@ def _lag1_autocorr(column: np.ndarray) -> float:
 
 
 def _auto_block_length(pooled: np.ndarray) -> int:
-    """``L = ceil(1 / (1 - rho))``, clipped to ``[1, n/4]``.
+    """``L = ceil((1 + rho) / (1 - rho))``, clipped to ``[1, n/4]``.
 
-    ``rho`` is the lag-1 autocorrelation of the first pooled column. ``rho >= 1``
-    uses the upper clip.
+    ``rho`` is the lag-1 autocorrelation of the first pooled column. ``L`` is the
+    integrated autocorrelation time of an AR(1): long enough that a block
+    permutation null is not too narrow on persistent series. ``rho >= 1`` uses
+    the upper clip.
     """
     n = int(pooled.shape[0])
     upper = max(1, n // 4)
@@ -320,7 +322,7 @@ def _auto_block_length(pooled: np.ndarray) -> int:
     rho = _lag1_autocorr(column)
     if rho >= 1.0:
         return upper
-    length = math.ceil(1.0 / (1.0 - rho))
+    length = math.ceil((1.0 + rho) / (1.0 - rho))
     return int(min(upper, max(1, length)))
 
 
@@ -397,8 +399,8 @@ def _permutation_test(
     the historical null. ``scheme="block"`` cuts ``[left; right]`` into
     consecutive blocks of length ``L`` and shuffles those blocks before
     splitting at ``n_left``. ``block_length="auto"`` sets
-    ``L = ceil(1 / (1 - rho))`` from the lag-1 autocorrelation of the first
-    pooled column, clipped to ``[1, n/4]``.
+    ``L = ceil((1 + rho) / (1 - rho))`` from the lag-1 autocorrelation of the
+    first pooled column, clipped to ``[1, n/4]``.
     """
     stat = statistic(x, y, gamma)
     pooled = np.vstack([x, y])
