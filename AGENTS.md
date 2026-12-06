@@ -27,6 +27,6 @@ A regime-detection library, CLI and desktop app that finds structural breaks in 
 - Background: `Gulfstream-Manual.pdf` (Chapter 18) explains each plan item. The fixtures quoted in the plan (seeds, sizes, break locations) are the ones used in the manual's figures.
 - Breakpoints are row indices into the feature frame; `SegmentResults.labels` are contiguous run ids.
 - Graph 2 calls `run_single_segmentation`, so changes in `detection/` affect both graphs.
-- `test.permutation` is validated on `TestConfig` and copied onto every `test_param_combos` yield. The permutation harness does not read it yet, so `scheme: block` does not change p-values.
+- `test.permutation` is validated on `TestConfig` and copied onto every `test_param_combos` yield. `_permutation_test` honours `scheme` / `block_length` (circular blocks when `scheme` is `block`; `"auto"` is `ceil(1 / (1 - rho))` clipped to `[1, n/4]`). `test_breakpoint` still calls the permutation tests without that setting, so pipeline p-values stay on the i.i.d. shuffle.
 - Do not import a `test_*` generator into a test module under that name: pytest collects it and rejects `yield`. Alias the import.
 - The Ralph gate imports `gulfstream.gui`, so the environment needs `uv sync --extra gui` or collection fails with `No module named 'PySide6'`.

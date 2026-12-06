@@ -666,9 +666,11 @@ map is high-dimensional relative to the window size (e.g. default RFF).
 ### Permutation null (`test.permutation`)
 
 Accepted on `TestConfig` and copied onto every `test_param_combos` yield.
-The default reproduces today's i.i.d. row shuffle. The block scheme is stored
-for the permutation harness; that harness still shuffles rows independently
-until the block-permutation item is implemented.
+The default reproduces today's i.i.d. row shuffle. `_permutation_test` runs a
+circular block permutation when `scheme` is `block`: consecutive blocks of the
+pooled `[left; right]` rows, a short tail block when `L` does not divide `n`,
+shuffled, then split at the left-window length. `test_breakpoint` does not pass
+`test.permutation` yet, so pipeline runs still use the i.i.d. shuffle.
 
 | Field | Default | Values |
 | ----- | ------- | ------ |

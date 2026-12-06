@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import itertools
 import logging
+import math
 from typing import Callable, Iterator
 
 import numpy as np
@@ -26,7 +27,7 @@ from sklearn.decomposition import PCA
 from sklearn.metrics.pairwise import pairwise_distances, rbf_kernel
 
 from gulfstream.common import frames
-from gulfstream.common.options import StatTest
+from gulfstream.common.options import PermutationScheme, StatTest
 
 logger = logging.getLogger(__name__)
 
@@ -289,6 +290,96 @@ def _ks_pca_test_arrays(
     return best_stat, best_p
 
 
+def _lag1_autocorr(column: np.ndarray) -> float:
+    """Pearson lag-1 autocorrelation of one column. Non-finite values become 0."""
+    series = np.asarray(column, dtype=float).reshape(-1)
+    if series.size < 2:
+        return 0.0
+    left = series[:-1]
+    right = series[1:]
+    left = left - left.mean()
+    right = right - right.mean()
+    denom = math.sqrt(float(left @ left) * float(right @ right))
+    if denom == 0.0 or not math.isfinite(denom):
+        return 0.0
+    rho = float(left @ right) / denom
+    if not math.isfinite(rho):
+        return 0.0
+    return min(1.0, max(-1.0, rho))
+
+
+def _auto_block_length(pooled: np.ndarray) -> int:
+    """``L = ceil(1 / (1 - rho))``, clipped to ``[1, n/4]``.
+
+    ``rho`` is the lag-1 autocorrelation of the first pooled column. ``rho >= 1``
+    uses the upper clip.
+    """
+    n = int(pooled.shape[0])
+    upper = max(1, n // 4)
+    column = pooled[:, 0] if pooled.ndim == 2 and pooled.shape[1] else pooled
+    rho = _lag1_autocorr(column)
+    if rho >= 1.0:
+        return upper
+    length = math.ceil(1.0 / (1.0 - rho))
+    return int(min(upper, max(1, length)))
+
+
+def _resolve_block_length(pooled: np.ndarray, block_length: int | str) -> int:
+    """Return a block length in ``[1, n]``. ``"auto"`` uses :func:`_auto_block_length`."""
+    n = int(pooled.shape[0])
+    if isinstance(block_length, str):
+        text = block_length.strip().lower()
+        if text in {"", "auto"}:
+            return _auto_block_length(pooled)
+        if text.isdigit():
+            block_length = int(text)
+        else:
+            raise ValueError(
+                "block_length must be a positive integer or 'auto', "
+                f"got {block_length!r}"
+            )
+    if isinstance(block_length, bool) or not isinstance(block_length, (int, np.integer)):
+        raise ValueError(
+            "block_length must be a positive integer or 'auto', "
+            f"got {block_length!r}"
+        )
+    if int(block_length) < 1:
+        raise ValueError("block_length must be a positive integer or 'auto'")
+    return min(int(block_length), max(1, n))
+
+
+def _normalise_scheme(scheme: str | PermutationScheme) -> PermutationScheme:
+    if isinstance(scheme, PermutationScheme):
+        return scheme
+    text = str(scheme).strip().lower()
+    if text in {"", PermutationScheme.IID}:
+        return PermutationScheme.IID
+    if text == PermutationScheme.BLOCK:
+        return PermutationScheme.BLOCK
+    raise ValueError(f"Unknown permutation scheme {scheme!r}")
+
+
+def _circular_block_permute(
+    pooled: np.ndarray,
+    length: int,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Shuffle consecutive blocks of ``pooled`` and stack them.
+
+    Blocks start at index 0 and do not overlap. When ``length`` does not divide
+    ``n``, the tail (``n % length`` rows) is its own block, so every row is used
+    once. Row order inside a block is unchanged. The result is split by the
+    caller at ``n_left``.
+    """
+    n = int(pooled.shape[0])
+    if n == 0:
+        return pooled.copy()
+    length = max(1, min(int(length), n))
+    blocks = [pooled[start : start + length] for start in range(0, n, length)]
+    order = rng.permutation(len(blocks))
+    return np.vstack([blocks[int(i)] for i in order])
+
+
 def _permutation_test(
     x: np.ndarray,
     y: np.ndarray,
@@ -297,16 +388,38 @@ def _permutation_test(
     gamma: float | None,
     n_permutations: int,
     significance_level: float,
+    scheme: str | PermutationScheme = PermutationScheme.IID,
+    block_length: int | str = "auto",
 ) -> tuple[float, float, bool]:
-    """Shared permutation harness: (statistic, p_value, accept)."""
+    """Shared permutation harness: (statistic, p_value, accept).
+
+    ``scheme="iid"`` (the default) shuffles pooled rows independently, matching
+    the historical null. ``scheme="block"`` cuts ``[left; right]`` into
+    consecutive blocks of length ``L`` and shuffles those blocks before
+    splitting at ``n_left``. ``block_length="auto"`` sets
+    ``L = ceil(1 / (1 - rho))`` from the lag-1 autocorrelation of the first
+    pooled column, clipped to ``[1, n/4]``.
+    """
     stat = statistic(x, y, gamma)
     pooled = np.vstack([x, y])
     n_x = len(x)
     count = 0
     rng = np.random.default_rng(0)
+    block_mode = _normalise_scheme(scheme) is PermutationScheme.BLOCK
+    if block_mode:
+        # Each replicate cuts the original temporal order, not the previous draw.
+        source = pooled.copy()
+        length = _resolve_block_length(source, block_length)
+    else:
+        source = pooled
+        length = 1
     for _ in range(n_permutations):
-        rng.shuffle(pooled)
-        stat_p = statistic(pooled[:n_x], pooled[n_x:], gamma)
+        if block_mode:
+            sample = _circular_block_permute(source, length, rng)
+        else:
+            rng.shuffle(source)
+            sample = source
+        stat_p = statistic(sample[:n_x], sample[n_x:], gamma)
         if stat_p >= stat:
             count += 1
     p_value = (count + 1) / (n_permutations + 1)
