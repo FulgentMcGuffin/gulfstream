@@ -671,7 +671,9 @@ _TEST: list[FieldSpec] = [
         minimum=1,
         help="How many reshuffles build the 'no change' reference. Leave empty to use "
         "50 (100 for the permutation MMD test), raised automatically when a "
-        "stricter significance level would otherwise be unreachable.",
+        "stricter significance level would otherwise be unreachable. With "
+        "Benjamini–Hochberg, the empty count is also raised so the smallest "
+        "adjusted threshold can still be reached.",
     ),
     _spec(
         "test.multiple_testing",

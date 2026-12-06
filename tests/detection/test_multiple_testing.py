@@ -158,6 +158,68 @@ def test_bh_moves_candidates_that_fail_fdr_to_invalid(
     assert result.labels == [0] * _N
 
 
+def _recorded_permutation_count(
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+    *,
+    n_permutations: int | None = None,
+) -> object:
+    seen: list[object] = []
+
+    def candidates(*_args, **_kwargs) -> list[int]:
+        return [40]
+
+    def hyp(*_args, **_kwargs) -> SimpleNamespace:
+        return SimpleNamespace(lag=None, window=None, sample_size=None)
+
+    def test_one(_df, _bkpt, params, mapped_df=None) -> tuple[float, float, bool]:
+        seen.append(params.get("n_permutations"))
+        return 1.0, 0.5, False
+
+    monkeypatch.setattr(
+        "gulfstream.detection.algorithm.candidate_breakpoints", candidates
+    )
+    monkeypatch.setattr(
+        "gulfstream.detection.algorithm.hyperparameter_selection.select_hyperparameters",
+        hyp,
+    )
+    monkeypatch.setattr(
+        "gulfstream.detection.algorithm.bkpt_stat_tests.test_breakpoint",
+        test_one,
+    )
+    case = _case(mode)
+    case["algo"]["depth"] = 2
+    if n_permutations is not None:
+        case["test"]["n_permutations"] = n_permutations
+    find_and_test_bkpts(
+        _frame(),
+        [_frame()],
+        case,
+        [str(i) for i in range(_N)],
+    )
+    assert len(seen) == 1
+    return seen[0]
+
+
+def test_bh_depth2_unset_count_meets_rank1_floor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Depth 2 tests at most 3 candidates; unset N becomes ceil(3/0.05)-1 = 59."""
+    assert _recorded_permutation_count(monkeypatch, "bh") == 59
+
+
+def test_bh_leaves_an_explicit_permutation_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert _recorded_permutation_count(monkeypatch, "bh", n_permutations=40) == 40
+
+
+def test_none_does_not_rewrite_the_permutation_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert _recorded_permutation_count(monkeypatch, "none") is None
+
+
 def test_bh_keeps_a_single_clear_candidate(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_search(monkeypatch, {40: 0.01})
     result = find_and_test_bkpts(

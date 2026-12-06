@@ -681,7 +681,11 @@ setting. The default `iid` scheme keeps the historical row shuffle.
 
 `test.n_permutations` (default `null`) is the reshuffle count. `null` means 50,
 or 100 for `mmd_perm`, raised to `max(default, ceil(2 / alpha) - 1)` so
-`1 / (N + 1)` is strictly below `significance_level`. An explicit integer is
+`1 / (N + 1)` is strictly below `significance_level`. With
+`multiple_testing: bh` the same unset count is raised further to
+`max(default, ceil(M / alpha) - 1)`, where `M` is the most candidates the
+recursion can test, so the rank-1 Benjamini–Hochberg line `alpha / M` is
+attainable. An explicit integer is
 used as given. If that integer leaves `1 / (N + 1)` at or above
 `significance_level`, a warning is logged once per test, count, and alpha.
 Hotelling T² and KS-PCA do not use the count and do not warn. Robustness and
@@ -705,7 +709,9 @@ The default `none` keeps each candidate's own accept/reject decision.
 `significance_level` before the final breakpoint list is returned. Candidates
 Benjamini–Hochberg rejects are recorded in `invalid_bkpts`. The search still
 follows the single best split in each segment; the correction only filters
-the returned lists.
+the returned lists. An unset `n_permutations` is raised, as described above,
+so a fully separated break is not dropped only because `1 / (N + 1)` sits
+above `alpha / M`.
 
 | Field | Default | Values |
 | ----- | ------- | ------ |

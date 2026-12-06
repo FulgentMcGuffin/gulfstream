@@ -641,6 +641,51 @@ def _resolve_n_permutations(
     return max(default, needed)
 
 
+def _bh_family_cap(depth: int, n_bkps: int) -> int:
+    """Most candidates one ``find_and_test_bkpts`` call can test.
+
+    A single-split search contributes one location per segment. Asking for
+    more splits can fill the 40-candidate subsample on every segment. Depth
+    ``d`` visits at most ``2**d - 1`` segments.
+    """
+    segments = (1 << max(int(depth), 1)) - 1
+    per_segment = 1 if int(n_bkps) == 1 else 40
+    return segments * per_segment
+
+
+def _raise_unset_permutations_for_bh(
+    test: dict,
+    *,
+    depth: int,
+    n_bkps: int,
+) -> None:
+    """Make the rank-1 Benjamini–Hochberg line attainable when the count is unset.
+
+    With ``M`` tested candidates the smallest threshold is ``alpha / M``.
+    An unset count becomes ``max(default, ceil(M / alpha) - 1)`` so
+    ``1 / (N + 1) <= alpha / M``. An explicit count is left alone. ``none``
+    does not change the count.
+    """
+    if _multiple_testing_mode(test) != "bh":
+        return
+    if _configured_n_permutations(test) is not None:
+        return
+    choice = test.get("choice", StatTest.MMD_NO_TS)
+    if isinstance(choice, (list, tuple)):
+        choice = choice[0] if choice else StatTest.MMD_NO_TS
+    raw_alpha = test.get("significance_level", 0.05)
+    if isinstance(raw_alpha, (list, tuple)):
+        raw_alpha = raw_alpha[0] if raw_alpha else 0.05
+    alpha = 0.05 if raw_alpha is None else float(raw_alpha)
+    base = _resolve_n_permutations(choice, alpha, None)
+    family = _bh_family_cap(depth, n_bkps)
+    if family <= 1 or not math.isfinite(alpha) or alpha <= 0.0:
+        test["n_permutations"] = base
+        return
+    needed = math.ceil(family / float(alpha)) - 1
+    test["n_permutations"] = max(base, needed)
+
+
 def test_breakpoint(
     df: pl.DataFrame,
     bkpt: int,

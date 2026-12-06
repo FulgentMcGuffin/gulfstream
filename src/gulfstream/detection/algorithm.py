@@ -225,6 +225,15 @@ def find_and_test_bkpts(
         # Recursive splits need one strong candidate per segment, not full PELT lists.
         recursive_n_bkps = 1
 
+    # BH's rank-1 line is alpha/M. Raise an unset permutation count so a
+    # fully separated break is not lost to the 1/(N+1) floor. ``none`` and
+    # an explicit count are unchanged.
+    bkpt_stat_tests._raise_unset_permutations_for_bh(
+        case_params["test"],
+        depth=depth,
+        n_bkps=recursive_n_bkps,
+    )
+
     def recurse(start: int, end: int, level: int) -> None:
         if level > depth or end - start < 30:
             return
