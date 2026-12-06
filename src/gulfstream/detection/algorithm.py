@@ -1,4 +1,5 @@
 """Recursive ruptures + statistical testing for candidate breakpoints."""
+
 from __future__ import annotations
 
 import logging
@@ -10,7 +11,12 @@ import ruptures as rpt
 
 from gulfstream.common import frames
 from gulfstream.common import utils
-from gulfstream.common.options import FeatureMapApprox, KernelName, SearchMethod, StatTest
+from gulfstream.common.options import (
+    FeatureMapApprox,
+    KernelName,
+    SearchMethod,
+    StatTest,
+)
 from gulfstream.common.results import SegmentResults
 from gulfstream.detection import hyperparams as hyperparameter_selection
 from gulfstream.detection import stat_tests as bkpt_stat_tests
@@ -177,13 +183,17 @@ def candidate_breakpoints(
             algo = rpt.Binseg(model=cost, params=cost_params, min_size=min_size, jump=5)
             bkpts = algo.fit_predict(signal, n_bkps=n_bkps)
         elif method == SearchMethod.BOTTOMUP:
-            algo = rpt.BottomUp(model=cost, params=cost_params, min_size=min_size, jump=5)
+            algo = rpt.BottomUp(
+                model=cost, params=cost_params, min_size=min_size, jump=5
+            )
             bkpts = algo.fit_predict(signal, n_bkps=n_bkps)
         elif method == SearchMethod.WBS or method == "wbs":
             wbs_intervals = algo_params.get("wbs_n_intervals", [200])
             wbs_thr = algo_params.get("wbs_threshold", [None])
             wbs_seed = algo_params.get("random_state", [42])
-            n_int = int(wbs_intervals[0] if isinstance(wbs_intervals, list) else wbs_intervals)
+            n_int = int(
+                wbs_intervals[0] if isinstance(wbs_intervals, list) else wbs_intervals
+            )
             thr = wbs_thr[0] if isinstance(wbs_thr, list) else wbs_thr
             seed = wbs_seed[0] if isinstance(wbs_seed, list) else wbs_seed
             bkpts = search_mod.wild_binary_segmentation(
@@ -228,7 +238,9 @@ def candidate_breakpoints(
             )
         elif method == SearchMethod.KCP or method == "kcp":
             kernel_name = "rbf" if cost == "rbf" else "linear"
-            algo = rpt.KernelCPD(kernel=kernel_name, params=cost_params, min_size=min_size)
+            algo = rpt.KernelCPD(
+                kernel=kernel_name, params=cost_params, min_size=min_size
+            )
             bkpts = algo.fit_predict(signal, n_bkps=n_bkps)
         elif method == SearchMethod.DYNP or method == "dynp":
             algo = rpt.Dynp(model=cost, params=cost_params, min_size=min_size, jump=5)
@@ -285,6 +297,36 @@ def _apply_bh(
     return kept_valid, [*invalid, *rejected]
 
 
+def _search_and_test_frames(
+    mapped_dfs: list[pl.DataFrame],
+    fallback: pl.DataFrame,
+) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """Search on every mapping concatenated; test on the first.
+
+    Column-wise concatenation makes an ℓ2 ruptures cost the sum of the
+    per-mapping costs, so the chosen split minimises their average. The
+    two-sample test stays on mapping 0. A single mapping is that frame.
+    """
+    if not mapped_dfs:
+        return fallback, fallback
+    if len(mapped_dfs) == 1:
+        return mapped_dfs[0], mapped_dfs[0]
+    n = min(frame.height for frame in mapped_dfs)
+    pieces: list[pl.DataFrame] = []
+    for index, frame in enumerate(mapped_dfs):
+        sliced = frames.slice_rows(frame, 0, n)
+        cols = frames.feature_columns(sliced)
+        renamed = {col: f"m{index}__{col}" for col in cols}
+        pieces.append(sliced.select(cols).rename(renamed))
+    features = pl.concat(pieces, how="horizontal")
+    head = frames.slice_rows(mapped_dfs[0], 0, n)
+    if frames.DATE_COL in head.columns:
+        search = pl.concat([head.select(frames.DATE_COL), features], how="horizontal")
+    else:
+        search = features
+    return search, head
+
+
 def find_and_test_bkpts(
     df: pl.DataFrame,
     mapped_dfs: list[pl.DataFrame],
@@ -294,17 +336,22 @@ def find_and_test_bkpts(
     mapped_df_diffs: list[pl.DataFrame] | None = None,
     df_pca: pl.DataFrame | None = None,
 ) -> SegmentResults:
-    """Recursive change-point search with statistical accept/reject."""
+    """Recursive change-point search with statistical accept/reject.
+
+    Every frame in ``mapped_dfs`` is concatenated column-wise for the
+    ruptures search. The accept/reject test uses the first mapping only.
+    """
     depth = int(case_params["algo"].get("depth", 1))
     search_method = case_params["algo"].get("search_method", SearchMethod.DYNP)
     if isinstance(search_method, list):
         search_method = search_method[0] if search_method else SearchMethod.DYNP
     kernel_params = _ruptures_kernel_spec(case_params.get("algo", {}))
 
-    mapped = mapped_dfs[0] if mapped_dfs else df
-    n = min(df.height, mapped.height)
+    search, mapped = _search_and_test_frames(mapped_dfs, df)
+    n = min(df.height, mapped.height, search.height)
     df = frames.slice_rows(df, 0, n)
     mapped = frames.slice_rows(mapped, 0, n)
+    search = frames.slice_rows(search, 0, n)
     # ``mmd_ts`` is the only test that reads the first-difference map. The
     # frame is one row shorter (the leading null difference is dropped) and
     # shares the level frame's row coordinates.
@@ -321,7 +368,11 @@ def find_and_test_bkpts(
     max_candidates = 40
     recursive_n_bkps = case_params.get("algo", {}).get("recursive_n_bkps")
     if recursive_n_bkps is not None:
-        recursive_n_bkps = int(recursive_n_bkps[0] if isinstance(recursive_n_bkps, list) else recursive_n_bkps)
+        recursive_n_bkps = int(
+            recursive_n_bkps[0]
+            if isinstance(recursive_n_bkps, list)
+            else recursive_n_bkps
+        )
     else:
         # Recursive splits need one strong candidate per segment, not full PELT lists.
         recursive_n_bkps = 1
@@ -338,11 +389,12 @@ def find_and_test_bkpts(
     def recurse(start: int, end: int, level: int) -> None:
         if level > depth or end - start < 30:
             return
-        segment = frames.slice_rows(mapped, start, end)
-        # γ is the heuristic on this mapped slice, not on the reduced frame.
-        resolved_kernel = _resolve_ruptures_gamma(segment, kernel_params)
+        test_segment = frames.slice_rows(mapped, start, end)
+        search_segment = frames.slice_rows(search, start, end)
+        # γ is the heuristic on the concatenated search slice, not on the reduced frame.
+        resolved_kernel = _resolve_ruptures_gamma(search_segment, kernel_params)
         local = candidate_breakpoints(
-            frames.to_numpy(segment),
+            frames.to_numpy(search_segment),
             resolved_kernel,
             search_method=search_method,
             min_size=10,
@@ -381,10 +433,12 @@ def find_and_test_bkpts(
                 if hyp.sample_size:
                     test_params["sample_size"] = hyp.sample_size
             except Exception:
-                logger.exception("Hyperparameter selection failed at %s; using defaults", date)
+                logger.exception(
+                    "Hyperparameter selection failed at %s; using defaults", date
+                )
 
             try:
-                call_kwargs: dict = {"mapped_df": segment}
+                call_kwargs: dict = {"mapped_df": test_segment}
                 if diff_source is not None:
                     diff_segment = frames.slice_rows(diff_source, start, end)
                     if diff_segment.height:
@@ -406,7 +460,9 @@ def find_and_test_bkpts(
             stats[bkpt] = (stat, pval)
             tested[bkpt] = float(pval)
             hierarchy[bkpt] = level
-            if accept and (pval < best_pval or (pval == best_pval and stat > best_stat)):
+            if accept and (
+                pval < best_pval or (pval == best_pval and stat > best_stat)
+            ):
                 best_pval = pval
                 best_stat = stat
                 best_bkpt = bkpt

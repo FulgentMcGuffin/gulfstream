@@ -348,7 +348,9 @@ _ALGO: list[FieldSpec] = [
         minimum=1,
         depends_on="algo.detection_backend",
         depends_value="kernel_ruptures",
-        help="How many random mappings to draw. More than one makes results more stable.",
+        help="How many random mappings to draw. The search concatenates them "
+        "column-wise so the cost averages the maps. The statistical test "
+        "uses the first mapping.",
     ),
     _spec(
         "algo.random_state",
