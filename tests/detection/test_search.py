@@ -1,9 +1,16 @@
 """MOSUM (moving-sum scanner), KCP, and Dynp candidate search."""
+from datetime import datetime, timedelta
+
 import numpy as np
+import polars as pl
 import pytest
 import ruptures as rpt
 
-from gulfstream.detection.algorithm import candidate_breakpoints
+from gulfstream.detection.algorithm import (
+    _cost_and_params,
+    candidate_breakpoints,
+    find_and_test_bkpts,
+)
 from gulfstream.detection.search import moving_sum_scanner
 
 
@@ -117,6 +124,94 @@ def test_candidate_breakpoints_dynp_matches_ruptures_dynp():
     direct = rpt.Dynp(model="l2", min_size=10, jump=5).fit_predict(signal, n_bkps=1)
     kept = [int(b) for b in direct if 0 < int(b) < len(signal) - 1]
     assert bkpts == kept == [120]
+
+
+def _historical_one_break_pelt(
+    signal: np.ndarray,
+    kernel_params: dict,
+    *,
+    search_method: str = "pelt",
+    min_size: int = 10,
+    algo_params: dict | None = None,
+    n_bkps: int | None = None,
+) -> list[int]:
+    """One-break ``pelt`` before the search fix: ``ruptures.Dynp``.
+
+    That branch ignored the PELT penalty and called
+    ``Dynp(..., min_size, jump=5).fit_predict(..., n_bkps=1)``.
+    """
+    del algo_params
+    assert str(search_method).lower() == "pelt"
+    assert n_bkps == 1
+    cost, cost_params = _cost_and_params(kernel_params)
+    series = np.asarray(signal, dtype=float)
+    n = len(series)
+    bkpts = rpt.Dynp(model=cost, params=cost_params, min_size=min_size, jump=5).fit_predict(
+        series, n_bkps=1
+    )
+    return [int(b) for b in bkpts if 0 < int(b) < n - 1]
+
+
+def test_dynp_recursion_matches_historical_one_break_pelt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``search_method: dynp`` matches the old one-break ``pelt`` recursion.
+
+    Seed 0, n=120, ``f0 += 2`` from row 60, ``f1`` from the same generator,
+    cost ``l2``, depth 2, Hotelling T², window 20. The historical ``pelt``
+    call at each split was ``ruptures.Dynp``.
+    """
+    n = 120
+    rng = np.random.default_rng(0)
+    f0 = rng.normal(size=n)
+    f1 = rng.normal(size=n)
+    f0[60:] += 2.0
+    start = datetime(2020, 1, 1)
+    df = pl.DataFrame(
+        {
+            "date": [start + timedelta(days=i) for i in range(n)],
+            "f0": f0,
+            "f1": f1,
+        }
+    )
+    dates = [str(i) for i in range(n)]
+    case = {
+        "test": {
+            "choice": "hotelling_t2",
+            "lag": {"method": "user_specified", "lag": 0},
+            "window": {"method": "user_specified", "window": 20},
+            "significance_level": 0.05,
+        },
+        "algo": {
+            "depth": 2,
+            "search_method": "dynp",
+            "ruptures_kernel_params": {"kernel": "l2"},
+        },
+    }
+    dynp = find_and_test_bkpts(df, [df], case, dates)
+    monkeypatch.setattr(
+        "gulfstream.detection.algorithm.candidate_breakpoints",
+        _historical_one_break_pelt,
+    )
+    historical = find_and_test_bkpts(
+        df,
+        [df],
+        {
+            **case,
+            "algo": {**case["algo"], "search_method": "pelt"},
+        },
+        dates,
+    )
+    expected_stats = {
+        60: (31.693532779253292, 1.3394782487964729e-05),
+        40: (3.571978536703196, 0.18975083302659201),
+        110: (5.769828693687758, 0.07970651959131077),
+    }
+    assert dynp.bkpts == historical.bkpts == [60]
+    assert dynp.invalid_bkpts == historical.invalid_bkpts == [40, 110]
+    assert dynp.stats == historical.stats == expected_stats
+    assert dynp.hierarchy == historical.hierarchy == {60: 1, 40: 2, 110: 2}
+    assert dynp.labels == historical.labels == [0] * 60 + [1] * 60
 
 
 def test_candidate_breakpoints_kcp_single_break_matches_dynp_quality():
