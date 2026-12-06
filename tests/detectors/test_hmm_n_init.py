@@ -7,6 +7,7 @@ from datetime import date, timedelta
 import hmmlearn.hmm as hmmlearn_hmm
 import numpy as np
 import polars as pl
+import pytest
 
 from gulfstream.common import frames, utils
 from gulfstream.common.config import AlgoConfig
@@ -177,6 +178,43 @@ def test_single_unseeded_fit_matches_historical_gaussian_hmm() -> None:
         frame, regimes=2, hmm_n_iter=25, hmm_n_init=1
     )
     assert result.labels == direct_labels
+
+
+def _figure_11_1_frame() -> pl.DataFrame:
+    """A→B→A→C series from manual Figure 11.1.
+
+    700 rows, ``default_rng(41)``, σ 0.8, true breaks at 200, 350 and 500.
+    Means sit on an equilateral triangle of side 1.6. A side of 0.8 (one σ)
+    leaves the highest 3-state likelihood with five breaks, so five restarts
+    cannot return three. Side 1.6 is the separation whose k-means flicker
+    (314 breaks, ``random_state`` 0) matches the manual's 312.
+    """
+    rng = np.random.default_rng(41)
+    side = 1.6
+    means = np.array([[0.0, 0.0], [side, 0.0], [side / 2.0, side * np.sqrt(3) / 2.0]])
+    segments = ((0, 200, 0), (200, 350, 1), (350, 500, 0), (500, 700, 2))
+    values = np.zeros((700, 2))
+    for start, end, state in segments:
+        values[start:end] = rng.normal(0.0, 0.8, size=(end - start, 2)) + means[state]
+    origin = date(2020, 1, 1)
+    return pl.DataFrame(
+        {
+            "date": [origin + timedelta(days=i) for i in range(700)],
+            "f0": values[:, 0],
+            "f1": values[:, 1],
+        }
+    )
+
+
+@pytest.mark.slow
+def test_five_restarts_find_three_breaks_on_figure_11_1() -> None:
+    """``hmm_n_init`` 5 returns three breaks on Figure 11.1 for 10 base seeds."""
+    frame = _figure_11_1_frame()
+    for base in range(10):
+        result = hmm_det.gaussian_hmm_predict_regimes(
+            frame, regimes=3, hmm_n_init=5, random_state=base
+        )
+        assert result.bkpts == [199, 349, 499]
 
 
 def test_seeded_restarts_repeat() -> None:
