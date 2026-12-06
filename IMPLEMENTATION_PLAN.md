@@ -88,9 +88,9 @@ Ground rules for every item below:
 
 ## 5. Dimensionality reduction and kernel maps
 
-- [ ] DMD breakpoints must map back to original rows (manual §5.5, item 3)
+- [x] DMD breakpoints must map back to original rows (manual §5.5, item 3)
   - [x] In `time_index.convert_results`, when `algo.dimred == "dmd"`, map every breakpoint with `convert_dimred_index_to_original_index` before clamping and building labels (`_is_dmd_params` / `_to_original_index` in `detection/time_index.py`; `bkpt * dmd_stride + dmd_rolling_window // 2` on breakpoints, invalid breakpoints, and `stats` / `hierarchy` keys, then the `0 < b < length - 1` clamp, then labels rebuilt from the survivors. Stride 4, window 40: window index 70 → row 300; index 150 → 620, dropped on n=600; invalid 10 → 60. PCA and omitted params stay put. A DMD label sequence that is not the original length stays off `state_labels`. `tests/detection/test_dmd_index.py` 3 passed. Gate `uv run pytest -x -q` 252 passed in 235.67s; `uv run mypy src` Success, 132 files)
-  - [ ] Test: a VAR(1) whose dynamics change at row 300 (600 rows, `dmd_rolling_window` 40, `dmd_stride` 4) yields a final break within 25 rows of 300 (today the break index is in window units, roughly `(300 − 20) / 4 ≈ 70`)
+  - [x] Test: a VAR(1) whose dynamics change at row 300 (600 rows, `dmd_rolling_window` 40, `dmd_stride` 4) yields a final break within 25 rows of 300 (today the break index is in window units, roughly `(300 − 20) / 4 ≈ 70`) (`tests/detection/test_dmd_index.py` `test_var1_dynamics_break_lands_near_row_300`: seed 0, n=600, 2-D diagonal VAR(1), ρ 0.85 then −0.85, N(0, 0.3²) innovations, break at row 300; DMD rank 2, window 40, stride 4, raw map, linear cost, depth 1, dynp, Hotelling T², window 20. `run_single_segmentation` returns bkpts `[300]` (call 0.14s). Probe of the same series, seeds 0, 1 and 6, each returned `[300]`. Gate `uv run pytest -x -q` 253 passed in 233.17s; `uv run mypy src` Success, 132 files)
 
 - [ ] Nelson–Siegel λ units (manual §5.6, item 5)
   - [ ] Change the default `ns_lambda` to 0.7308 (per year) in `_nelson_siegel_dimred` and `config/graph1/graph1_nelson_siegel_dimred.yaml`. Document that maturities are parsed in years and that 0.0609 is the per-month Diebold–Li value
