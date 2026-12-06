@@ -89,7 +89,7 @@ Ground rules for every item below:
 ## 5. Dimensionality reduction and kernel maps
 
 - [ ] DMD breakpoints must map back to original rows (manual §5.5, item 3)
-  - [ ] In `time_index.convert_results`, when `algo.dimred == "dmd"`, map every breakpoint with `convert_dimred_index_to_original_index` before clamping and building labels
+  - [x] In `time_index.convert_results`, when `algo.dimred == "dmd"`, map every breakpoint with `convert_dimred_index_to_original_index` before clamping and building labels (`_is_dmd_params` / `_to_original_index` in `detection/time_index.py`; `bkpt * dmd_stride + dmd_rolling_window // 2` on breakpoints, invalid breakpoints, and `stats` / `hierarchy` keys, then the `0 < b < length - 1` clamp, then labels rebuilt from the survivors. Stride 4, window 40: window index 70 → row 300; index 150 → 620, dropped on n=600; invalid 10 → 60. PCA and omitted params stay put. A DMD label sequence that is not the original length stays off `state_labels`. `tests/detection/test_dmd_index.py` 3 passed. Gate `uv run pytest -x -q` 252 passed in 235.67s; `uv run mypy src` Success, 132 files)
   - [ ] Test: a VAR(1) whose dynamics change at row 300 (600 rows, `dmd_rolling_window` 40, `dmd_stride` 4) yields a final break within 25 rows of 300 (today the break index is in window units, roughly `(300 − 20) / 4 ≈ 70`)
 
 - [ ] Nelson–Siegel λ units (manual §5.6, item 5)

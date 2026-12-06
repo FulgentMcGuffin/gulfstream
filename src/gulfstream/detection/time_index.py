@@ -94,28 +94,61 @@ def _aligned_state_labels(labels: list[int] | None, length: int) -> list[int] | 
     return [int(x) for x in labels]
 
 
+def _is_dmd_params(params: dict | None) -> bool:
+    """True when breakpoints are still in DMD window units."""
+    if not isinstance(params, dict):
+        return False
+    algo = params.get("algo")
+    return isinstance(algo, dict) and str(algo.get("dimred")) == "dmd"
+
+
+def _to_original_index(bkpt: int, params: dict | None) -> int:
+    """Map one breakpoint when ``params`` record a DMD reduction.
+
+    Other reductions, and results with no ``algo`` dict, stay on the index
+    they already use. ``convert_dimred_index_to_original_index`` is the DMD
+    formula (``bkpt * stride + window // 2``).
+    """
+    if not _is_dmd_params(params):
+        return int(bkpt)
+    assert isinstance(params, dict)
+    return convert_dimred_index_to_original_index(int(bkpt), params)
+
+
 def convert_results(
     res: SegmentResults | AlgoResults,
     length: int,
 ) -> SegmentResults | AlgoResults:
     """Clamp breakpoints onto ``length`` rows.
 
+    When ``params["algo"]["dimred"]`` is ``dmd``, every breakpoint is mapped
+    with ``convert_dimred_index_to_original_index`` before that clamp. The
+    same map is applied to invalid breakpoints and to ``stats`` and
+    ``hierarchy`` keys. Labels are then built from the surviving breakpoints.
+
     Hard-label ``AlgoResults`` keep the detector's own state ids on
     ``state_labels`` and replace ``labels`` with contiguous run ids.
     A label sequence whose length is not ``length`` is not attached.
+    DMD window-unit state labels stay unset.
     """
+
+    def _mapped(bkpt: int) -> int:
+        return _to_original_index(bkpt, res.params)
+
     def _clamp(bkpts: list[int]) -> list[int]:
-        return [b for b in bkpts if 0 < b < length - 1]
+        return [b for b in (_mapped(b) for b in bkpts) if 0 < b < length - 1]
 
     if isinstance(res, SegmentResults):
         new_bkpts = _clamp(list(res.bkpts))
         new_invalid = _clamp(list(res.invalid_bkpts))
-        new_stats = {b: res.stats[b] for b in new_bkpts if b in res.stats}
-        new_hier = {b: res.hierarchy[b] for b in new_bkpts if b in res.hierarchy}
+        mapped_stats = {_mapped(b): value for b, value in res.stats.items()}
+        mapped_hier = {_mapped(b): value for b, value in res.hierarchy.items()}
+        new_stats = {b: mapped_stats[b] for b in new_bkpts if b in mapped_stats}
+        new_hier = {b: mapped_hier[b] for b in new_bkpts if b in mapped_hier}
         labels = res.labels
-        if labels is not None and len(labels) != length:
-            labels = bkpts_to_labels(new_bkpts, length)
-        elif labels is None:
+        # DMD labels index window rows. Rebuild them from the mapped breakpoints
+        # even when that window count happens to equal ``length``.
+        if labels is None or len(labels) != length or _is_dmd_params(res.params):
             labels = bkpts_to_labels(new_bkpts, length)
         return SegmentResults(
             bkpts=new_bkpts,
