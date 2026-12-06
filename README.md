@@ -669,8 +669,10 @@ Accepted on `TestConfig` and copied onto every `test_param_combos` yield.
 The default reproduces today's i.i.d. row shuffle. `_permutation_test` runs a
 circular block permutation when `scheme` is `block`: consecutive blocks of the
 pooled `[left; right]` rows, a short tail block when `L` does not divide `n`,
-shuffled, then split at the left-window length. `test_breakpoint` does not pass
-`test.permutation` yet, so pipeline runs still use the i.i.d. shuffle.
+shuffled, then split at the left-window length. `test_breakpoint` passes `scheme` and `block_length` into every permutation
+test (`mmd_no_ts`, `mmd_ts`, `mmd_perm`, `mmd_unbiased`, `mmd_linear`,
+`energy_distance`, `multivariate_cusum`). Hotelling T² and KS-PCA ignore the
+setting. The default `iid` scheme keeps the historical row shuffle.
 
 | Field | Default | Values |
 | ----- | ------- | ------ |

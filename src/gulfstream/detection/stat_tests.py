@@ -435,10 +435,13 @@ def run_mmd_test(
     significance_level: float = 0.05,
     unbiased: bool = False,
     linear: bool = False,
+    scheme: str | PermutationScheme = PermutationScheme.IID,
+    block_length: int | str = "auto",
 ) -> tuple[float, float, bool]:
     """Return (statistic, p_value, accept_breakpoint).
 
     Accept means distributions differ enough to treat the candidate as a breakpoint.
+    ``scheme`` and ``block_length`` select the permutation null (default: i.i.d. rows).
     """
     x, y = _as_2d(left), _as_2d(right)
     if gamma is None:
@@ -456,6 +459,8 @@ def run_mmd_test(
         gamma=gamma,
         n_permutations=n_permutations,
         significance_level=significance_level,
+        scheme=scheme,
+        block_length=block_length,
     )
 
 
@@ -465,6 +470,8 @@ def run_energy_distance_test(
     *,
     n_permutations: int = 50,
     significance_level: float = 0.05,
+    scheme: str | PermutationScheme = PermutationScheme.IID,
+    block_length: int | str = "auto",
 ) -> tuple[float, float, bool]:
     """Energy-distance two-sample test with a permutation p-value."""
     x, y = _as_2d(left), _as_2d(right)
@@ -475,6 +482,8 @@ def run_energy_distance_test(
         gamma=None,
         n_permutations=n_permutations,
         significance_level=significance_level,
+        scheme=scheme,
+        block_length=block_length,
     )
 
 
@@ -508,6 +517,8 @@ def run_multivariate_cusum_test(
     *,
     n_permutations: int = 50,
     significance_level: float = 0.05,
+    scheme: str | PermutationScheme = PermutationScheme.IID,
+    block_length: int | str = "auto",
 ) -> tuple[float, float, bool]:
     """Multivariate CUSUM max-magnitude test with a permutation p-value."""
     x, y = _maybe_pca_reduce(_as_2d(left), _as_2d(right))
@@ -518,6 +529,8 @@ def run_multivariate_cusum_test(
         gamma=None,
         n_permutations=n_permutations,
         significance_level=significance_level,
+        scheme=scheme,
+        block_length=block_length,
     )
 
 
@@ -549,6 +562,7 @@ def test_breakpoint(
         test_params.get("sample_size", {}).get("num_samples", window) or window
     )
     sig = float(test_params.get("significance_level", 0.05) or 0.05)
+    perm = _permutation_setting(test_params)
 
     series = mapped_df if mapped_df is not None else df
     left_end = bkpt - lag
@@ -568,24 +582,53 @@ def test_breakpoint(
 
     if choice in (StatTest.MMD_NO_TS, StatTest.MMD_TS, StatTest.MMD_PERM):
         n_perm = 100 if choice == StatTest.MMD_PERM else 50
-        return run_mmd_test(left, right, n_permutations=n_perm, significance_level=sig)
+        return run_mmd_test(
+            left,
+            right,
+            n_permutations=n_perm,
+            significance_level=sig,
+            scheme=perm["scheme"],
+            block_length=perm["block_length"],
+        )
     if choice == StatTest.MMD_UNBIASED:
         return run_mmd_test(
-            left, right, n_permutations=50, significance_level=sig, unbiased=True
+            left,
+            right,
+            n_permutations=50,
+            significance_level=sig,
+            unbiased=True,
+            scheme=perm["scheme"],
+            block_length=perm["block_length"],
         )
     if choice == StatTest.MMD_LINEAR:
         return run_mmd_test(
-            left, right, n_permutations=50, significance_level=sig, linear=True
+            left,
+            right,
+            n_permutations=50,
+            significance_level=sig,
+            linear=True,
+            scheme=perm["scheme"],
+            block_length=perm["block_length"],
         )
     if choice == StatTest.ENERGY_DISTANCE:
         return run_energy_distance_test(
-            left, right, n_permutations=50, significance_level=sig
+            left,
+            right,
+            n_permutations=50,
+            significance_level=sig,
+            scheme=perm["scheme"],
+            block_length=perm["block_length"],
         )
     if choice == StatTest.HOTELLING_T2:
         return run_hotelling_t2_test(left, right, significance_level=sig)
     if choice == StatTest.MULTIVARIATE_CUSUM:
         return run_multivariate_cusum_test(
-            left, right, n_permutations=50, significance_level=sig
+            left,
+            right,
+            n_permutations=50,
+            significance_level=sig,
+            scheme=perm["scheme"],
+            block_length=perm["block_length"],
         )
     if choice == StatTest.KS_PCA:
         return run_ks_pca_test(left, right, significance_level=sig)
