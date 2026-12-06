@@ -8,6 +8,8 @@ from sklearn.decomposition import PCA
 from gulfstream.common import frames
 from gulfstream.common.options import DimredMethod
 from gulfstream.common.results import DimredResults
+from gulfstream.common.utils import algo_grid
+from gulfstream.detectors.hmm import fit_best_gaussian_hmm
 from gulfstream.dimred.model_based._common import _as_frame, _require_regimes
 
 try:
@@ -21,22 +23,29 @@ def _hmm_dimred(
     regimes: int,
     hmm_emissions: str = "gaussian",
     hmm_n_iter: int = 100,
+    hmm_n_init: int = 1,
+    random_state: int | None = None,
     **kwargs,
 ) -> DimredResults:
-    """Posterior state probabilities as embedding columns."""
+    """Posterior state probabilities as embedding columns.
+
+    ``hmm_n_init`` restarts keep the highest ``score()``. Restart ``i`` uses
+    seed ``random_state + i``. Default ``hmm_n_init`` 1 with no seed is one
+    unseeded fit.
+    """
     if hmm is None:
         raise ImportError("hmmlearn is required for HMM dimred.")
     if hmm_emissions != "gaussian":
         raise ValueError(f"Unknown HMM emissions for dimred: {hmm_emissions}")
     n = _require_regimes(regimes)
     X = frames.to_numpy(df)
-    model = hmm.GaussianHMM(
+    model = fit_best_gaussian_hmm(
+        X,
         n_components=n,
         n_iter=hmm_n_iter,
-        covariance_type="full",
-        min_covar=1e-2,
+        random_state=random_state,
+        n_init=hmm_n_init,
     )
-    model.fit(X)
     probs = model.predict_proba(X)
     return DimredResults(
         df=_as_frame(probs, df, "hmm_"),
@@ -53,12 +62,16 @@ def _hmm_generator(df: pl.DataFrame, params: dict):
     for regimes in params["algo"]["regimes"]:
         for emissions in params["algo"].get("hmm_emissions", ["gaussian"]):
             for n_iter in params["algo"].get("hmm_n_iter", [100]):
-                yield _hmm_dimred(
-                    df,
-                    regimes=regimes,
-                    hmm_emissions=emissions,
-                    hmm_n_iter=n_iter,
-                )
+                for n_init in algo_grid(params, "hmm_n_init", [1]):
+                    for random_state in algo_grid(params, "random_state", [None]):
+                        yield _hmm_dimred(
+                            df,
+                            regimes=regimes,
+                            hmm_emissions=emissions,
+                            hmm_n_iter=n_iter,
+                            hmm_n_init=n_init,
+                            random_state=random_state,
+                        )
 
 
 def _msar_dimred(df: pl.DataFrame, regimes: int, **kwargs) -> DimredResults:

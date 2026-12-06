@@ -566,7 +566,7 @@ Hard-label path (`detection_backend: classical`). Each emits labels → breakpoi
 | Detector               | YAML value                 | Notes                                               |
 | ---------------------- | -------------------------- | --------------------------------------------------- |
 | k-means                | `kmeans`                   | Clustering on the feature matrix                    |
-| HMM                    | `hmm`                      | Gaussian HMM (`hmm_emissions`, `regimes`)           |
+| HMM                    | `hmm`                      | Gaussian HMM (`hmm_emissions`, `regimes`, `hmm_n_init`) |
 | Bayesian GMM           | `bayesian_gmm`             | Dirichlet-process mixture responsibilities → labels |
 | HDBSCAN / OPTICS       | `hdbscan` / `optics`       | Density clustering                                  |
 | MSAR                   | `msar`                     | Markov-switching AR on PC1                          |
@@ -578,6 +578,8 @@ Hard-label path (`detection_backend: classical`). Each emits labels → breakpoi
 | Stochastic vol         | `stochastic_vol`           | EWMA / realised-vol proxy → vol regimes             |
 | Change-in-covariance   | `change_in_covariance`     | Rolling corr/cov path → loading/cov breaks          |
 
+
+`algo.hmm_n_init` (default 1) is the number of Gaussian HMM fits for the `hmm` detector and for `dimred: hmm`. Start `i` is seeded with `algo.random_state + i` and the fit with the highest `score()` is kept. An omitted `random_state` with `hmm_n_init` 1 stays unseeded, which is today's single fit. An omitted seed with more than one restart uses seeds `0, 1, …`.
 
 ```yaml
 # examples

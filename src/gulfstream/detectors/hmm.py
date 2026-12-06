@@ -3,9 +3,11 @@ from __future__ import annotations
 Regime detection using hidden Markov models.
 Currently just Gaussian HMM, but could add others.
 """
-import polars as pl
 import logging
+
 import hmmlearn.hmm as hmm
+import numpy as np
+import polars as pl
 
 from gulfstream.common import frames
 from gulfstream.common import utils
@@ -15,7 +17,62 @@ from gulfstream.detectors import common_validation as common
 logger = logging.getLogger(__name__)
 
 
-def gaussian_hmm_predict_regimes(df: pl.DataFrame, regimes: int, hmm_n_iter: int = 100, **kwargs) -> AlgoResults:
+def _hmm_start_seed(random_state: int | None, start: int, n_init: int) -> int | None:
+    """Seed for restart ``start``.
+
+    One omitted seed (``n_init`` 1) stays unseeded, matching a single
+    ``GaussianHMM`` fit. Otherwise restart ``i`` uses ``random_state + i``,
+    with an omitted seed treated as 0.
+    """
+    if random_state is None and n_init == 1:
+        return None
+    base = 0 if random_state is None else int(random_state)
+    return base + start
+
+
+def fit_best_gaussian_hmm(
+    X: np.ndarray,
+    *,
+    n_components: int,
+    n_iter: int = 100,
+    random_state: int | None = None,
+    n_init: int = 1,
+    covariance_type: str = "full",
+    min_covar: float = 1e-2,
+):
+    """Fit ``n_init`` Gaussian HMMs and return the one with the highest score.
+
+    Restart ``i`` uses seed ``random_state + i``. Ties keep the earlier restart.
+    """
+    starts = int(n_init)
+    if starts < 1:
+        raise ValueError(f"hmm_n_init must be a positive int. Got {n_init}.")
+    best = None
+    best_score = -np.inf
+    for i in range(starts):
+        model = hmm.GaussianHMM(
+            n_components=n_components,
+            n_iter=n_iter,
+            covariance_type=covariance_type,
+            min_covar=min_covar,
+            random_state=_hmm_start_seed(random_state, i, starts),
+        )
+        model.fit(X)
+        score = float(model.score(X))
+        if best is None or score > best_score:
+            best = model
+            best_score = score
+    return best
+
+
+def gaussian_hmm_predict_regimes(
+    df: pl.DataFrame,
+    regimes: int,
+    hmm_n_iter: int = 100,
+    hmm_n_init: int = 1,
+    random_state: int | None = None,
+    **kwargs,
+) -> AlgoResults:
     """
     Find regimes using an HMM with Gaussian emissions.
 
@@ -23,20 +80,25 @@ def gaussian_hmm_predict_regimes(df: pl.DataFrame, regimes: int, hmm_n_iter: int
     ----------
     regimes : int
         Number of hidden states. Also equal to the number of regimes.
+    hmm_n_init : int
+        Random restarts. The highest ``score()`` is kept. Default 1 is one fit.
+    random_state : int or None
+        Base seed. Restart ``i`` uses ``random_state + i``.
 
     Returns
     -------
     AlgoResults
         Container containing the breakpoints and labels (params attribute is None).
     """
-    model = hmm.GaussianHMM(
+    X = frames.to_numpy(df)
+    model = fit_best_gaussian_hmm(
+        X,
         n_components=regimes,
         n_iter=hmm_n_iter,
-        covariance_type='full',
-        min_covar=1e-2
+        random_state=random_state,
+        n_init=hmm_n_init,
     )
-    model.fit(frames.to_numpy(df))
-    hidden_states = model.predict(frames.to_numpy(df))
+    hidden_states = model.predict(X)
     labels = utils._map_labels_to_ordered_integers(hidden_states)
     bkpts = utils._convert_labels_to_bkpts(labels)
     return AlgoResults(bkpts=bkpts, labels=labels)
@@ -65,13 +127,17 @@ def gaussian_hmm_param_generator(params: dict):
     Yield all valid combinations of parameters for GaussianHMM regime detection.
     """
     for regimes in params['algo']['regimes']:
-        for hmm_n_iter in params['algo'].get('hmm_n_iter', [100]):
-            yield {
-                'regime_detection_algorithm': 'hmm',
-                'hmm_emissions': 'gaussian',
-                'regimes': regimes,
-                'hmm_n_iter': hmm_n_iter
-            }
+        for hmm_n_iter in common.algo_grid(params, 'hmm_n_iter', [100]):
+            for hmm_n_init in common.algo_grid(params, 'hmm_n_init', [1]):
+                for random_state in common.algo_grid(params, 'random_state', [None]):
+                    yield {
+                        'regime_detection_algorithm': 'hmm',
+                        'hmm_emissions': 'gaussian',
+                        'regimes': regimes,
+                        'hmm_n_iter': hmm_n_iter,
+                        'hmm_n_init': hmm_n_init,
+                        'random_state': random_state,
+                    }
 
 
 def hmm_param_generator(params: dict):
@@ -96,21 +162,32 @@ def hmm_params_printout() -> dict:
     return {
         'hmm_hmm_emissions': ['type of emissions'],
         'hmm_regimes': ['number of regimes'],
-        'hmm_hmm_n_iter': ['number of iterations']
+        'hmm_hmm_n_iter': ['number of iterations'],
+        'hmm_hmm_n_init': ['random restarts'],
+        'hmm_random_state': ['random_state'],
     }
 
 
-def _valid_hmm_n_iter(algo_params: dict) -> bool:
-    hmm_n_iter = algo_params.get('hmm_n_iter')
-    if hmm_n_iter is None:
-        return True  # Optional parameter.
-    elif not isinstance(hmm_n_iter, list):
-        logger.error("'hmm_n_iter' in 'algo' must be type list[int]. Got type %s.", type(hmm_n_iter))
+def _valid_positive_int_list(algo_params: dict, key: str) -> bool:
+    """True when ``key`` is omitted, empty, or a list of positive ints."""
+    values = algo_params.get(key)
+    if values is None or values == []:
+        return True
+    if not isinstance(values, list):
+        logger.error("'%s' in 'algo' must be type list[int]. Got type %s.", key, type(values))
         return False
-    elif not all(isinstance(x, int) and x > 0 for x in hmm_n_iter):
-        logger.error("All entries of 'hmm_n_iter' must be positive ints.")
+    if not all(isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in values):
+        logger.error("All entries of '%s' must be positive ints.", key)
         return False
     return True
+
+
+def _valid_hmm_n_iter(algo_params: dict) -> bool:
+    return _valid_positive_int_list(algo_params, 'hmm_n_iter')
+
+
+def _valid_hmm_n_init(algo_params: dict) -> bool:
+    return _valid_positive_int_list(algo_params, 'hmm_n_init')
 
 
 def gaussian_hmm_input_validator(algo_params: dict) -> bool:
@@ -123,6 +200,8 @@ def gaussian_hmm_input_validator(algo_params: dict) -> bool:
     if not common._valid_regimes(algo_params):
         valid = False
     if not _valid_hmm_n_iter(algo_params):
+        valid = False
+    if not _valid_hmm_n_init(algo_params):
         valid = False
     return valid
 

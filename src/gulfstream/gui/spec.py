@@ -358,8 +358,21 @@ _ALGO: list[FieldSpec] = [
         page=Page.DETECTION,
         group="Search depth",
         help="Fixes randomness so a run repeats exactly, including RFF and "
-        "Nyström maps (later mappings add a fixed offset). Set automatically "
+        "Nyström maps (later mappings add a fixed offset) and Gaussian HMM "
+        "restarts (start i uses this seed plus i). Set automatically "
         "when 'Reproducible run' is on.",
+    ),
+    _spec(
+        "algo.hmm_n_init",
+        "HMM random restarts",
+        kind=FieldKind.INT,
+        sweep=True,
+        page=Page.DETECTION,
+        group="Method options",
+        minimum=1,
+        help="How many Gaussian HMMs to fit. The highest score() is kept. "
+        "1 (the default when this is empty) is a single fit. Start i uses "
+        "random_state + i. An omitted seed with one restart stays unseeded.",
     ),
     # --- method-specific signal-extraction parameters -----------------------
     _spec(
