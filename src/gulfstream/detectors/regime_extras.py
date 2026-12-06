@@ -9,8 +9,10 @@ from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 
 from gulfstream.common import frames, utils
+from gulfstream.common.options import MsVarMethod
 from gulfstream.common.results import AlgoResults
 from gulfstream.detectors import common_validation as common
+from gulfstream.detectors.ms_var import fit_hamilton_ms_var
 
 logger = logging.getLogger(__name__)
 
@@ -48,28 +50,61 @@ def ms_var_predict_regimes(
     regimes: int = 2,
     ms_var_lags: int = 1,
     ms_var_n_pc: int = 3,
+    ms_var_method: str = MsVarMethod.HAMILTON,
     random_state: int | None = 42,
     **kwargs,
 ) -> AlgoResults:
-    """Regime-switching VAR approximation.
+    """Regime-switching VAR on a few principal components.
 
-    Projects to a few PCs, stacks lags into a state vector, and fits a Gaussian
-    HMM — a reduced-form Markov-switching VAR (mean + covariance switch).
+    ``ms_var_method='hamilton'`` (the default) fits
+    ``y_t | y_{t-1}, s_t ~ N(c_s + A_s y_{t-1}, Σ_s)`` by EM.
+    ``ms_var_method='stacked_hmm'`` keeps the diagonal Gaussian HMM on stacked
+    lags. ``ms_var_lags`` applies only to that HMM.
     """
-    from hmmlearn.hmm import GaussianHMM
-
     X = frames.to_numpy(df) if isinstance(df, pl.DataFrame) else np.asarray(df, dtype=float)
     n, d = X.shape
     n_pc = max(1, min(int(ms_var_n_pc), d, max(n // 10, 1)))
     pcs = PCA(n_components=n_pc).fit_transform(X)
-    p = max(1, int(ms_var_lags))
-    # Build lagged design: [y_t, y_{t-1}, ..., y_{t-p}]
+    n_states = max(2, int(regimes))
+    method = str(ms_var_method).strip().lower()
+    if method == MsVarMethod.STACKED_HMM:
+        labels = _stacked_hmm_labels(
+            pcs, lags=max(1, int(ms_var_lags)), n_states=n_states, random_state=random_state
+        )
+    elif method == MsVarMethod.HAMILTON:
+        if int(ms_var_lags) != 1:
+            logger.info(
+                "ms_var hamilton fits a VAR(1); ms_var_lags=%s applies to stacked_hmm only.",
+                ms_var_lags,
+            )
+        labels = fit_hamilton_ms_var(pcs, n_states, random_state=random_state).labels
+    else:
+        raise ValueError(
+            "ms_var_method must be 'hamilton' or 'stacked_hmm'. "
+            f"Got {ms_var_method!r}."
+        )
+    labels = _smooth_labels(labels, min_dwell=int(kwargs.get("ms_var_min_dwell", 5)))
+    labels = utils._map_labels_to_ordered_integers(labels.tolist())
+    bkpts = utils._convert_labels_to_bkpts(labels)
+    return AlgoResults(bkpts=bkpts, labels=labels)
+
+
+def _stacked_hmm_labels(
+    pcs: np.ndarray,
+    *,
+    lags: int,
+    n_states: int,
+    random_state: int | None,
+) -> np.ndarray:
+    """Diagonal Gaussian HMM on ``[y_t, y_{t-1}, ..., y_{t-p}]``."""
+    from hmmlearn.hmm import GaussianHMM
+
+    n = len(pcs)
     rows = []
-    for t in range(p, n):
-        block = [pcs[t - i] for i in range(p + 1)]
+    for t in range(lags, n):
+        block = [pcs[t - i] for i in range(lags + 1)]
         rows.append(np.concatenate(block))
     Z = np.asarray(rows, dtype=float)
-    n_states = max(2, int(regimes))
     try:
         hmm = GaussianHMM(
             n_components=n_states,
@@ -82,15 +117,10 @@ def ms_var_predict_regimes(
     except Exception:
         logger.exception("MS-VAR HMM failed; falling back to k-means on lagged PCs.")
         raw = KMeans(n_clusters=n_states, random_state=random_state, n_init=10).fit_predict(Z)
-
-    # Pad leading p observations with first predicted label
     labels = np.empty(n, dtype=int)
-    labels[:p] = int(raw[0]) if len(raw) else 0
-    labels[p:] = raw
-    labels = _smooth_labels(labels, min_dwell=int(kwargs.get("ms_var_min_dwell", 5)))
-    labels = utils._map_labels_to_ordered_integers(labels.tolist())
-    bkpts = utils._convert_labels_to_bkpts(labels)
-    return AlgoResults(bkpts=bkpts, labels=labels)
+    labels[:lags] = int(raw[0]) if len(raw) else 0
+    labels[lags:] = raw
+    return labels
 
 
 def ms_var_param_generator(params: dict):
@@ -100,13 +130,17 @@ def ms_var_param_generator(params: dict):
         for lags in params["algo"].get("ms_var_lags", [1]):
             for n_pc in params["algo"].get("ms_var_n_pc", [3]):
                 for rs in params["algo"].get("random_state", [42]):
-                    yield {
-                        "regime_detection_algorithm": "ms_var",
-                        "regimes": regimes,
-                        "ms_var_lags": lags,
-                        "ms_var_n_pc": n_pc,
-                        "random_state": rs,
-                    }
+                    for method in utils.algo_grid(
+                        params, "ms_var_method", [MsVarMethod.HAMILTON]
+                    ):
+                        yield {
+                            "regime_detection_algorithm": "ms_var",
+                            "regimes": regimes,
+                            "ms_var_lags": lags,
+                            "ms_var_n_pc": n_pc,
+                            "random_state": rs,
+                            "ms_var_method": str(method),
+                        }
 
 
 # ---------------------------------------------------------------------------

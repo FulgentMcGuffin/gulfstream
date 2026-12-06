@@ -25,6 +25,7 @@ from gulfstream.common.options import (
     FeatureMapApprox,
     ForecastMethod,
     MetricsMode,
+    MsVarMethod,
     MultipleTesting,
     PermutationScheme,
     PostProcessing,
@@ -387,6 +388,21 @@ _ALGO: list[FieldSpec] = [
         depends_value="sticky_hdp_hmm",
         help="Hold the sticky HDP-HMM transition matrix at the prior drawn "
         "for this fit. Off (the default) lets EM update it.",
+    ),
+    _spec(
+        "algo.ms_var_method",
+        "MS-VAR likelihood",
+        kind=FieldKind.ENUM,
+        enum=MsVarMethod,
+        sweep=True,
+        page=Page.DETECTION,
+        group="Method options",
+        depends_on="algo.regime_detection_algorithm",
+        depends_value="ms_var",
+        help="hamilton (the default) fits a Markov-switching VAR(1) on the "
+        "principal components: each state has its own intercept, lag matrix, "
+        "and covariance, estimated by EM with a Hamilton filter and a Kim "
+        "smoother. stacked_hmm keeps the diagonal Gaussian HMM on stacked lags.",
     ),
     # --- method-specific signal-extraction parameters -----------------------
     _spec(

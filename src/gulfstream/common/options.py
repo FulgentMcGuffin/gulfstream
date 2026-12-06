@@ -94,6 +94,17 @@ class DetectionBackend(StrEnum):
     CLASSICAL = "classical"
 
 
+class MsVarMethod(StrEnum):
+    """Likelihood used by ``ms_var`` (``algo.ms_var_method``).
+
+    ``hamilton`` is a Markov-switching VAR(1) fitted by EM. ``stacked_hmm`` is
+    the diagonal Gaussian HMM on lagged principal components.
+    """
+
+    HAMILTON = "hamilton"
+    STACKED_HMM = "stacked_hmm"
+
+
 class ClassicalDetector(StrEnum):
     """Hard-label classical detectors (``algo.regime_detection_algorithm``)."""
 

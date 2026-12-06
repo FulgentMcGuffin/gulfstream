@@ -574,7 +574,7 @@ Hard-label path (`detection_backend: classical`). Each emits labels → breakpoi
 | Jump model             | `jump_model`               | Temporal clustering + jump penalty λ                |
 | Sticky HDP-HMM         | `sticky_hdp_hmm`           | Truncated sticky HDP-HMM (Fox κ, `hdp_fix_transitions`) |
 | GARCH vol regimes      | `garch`                    | GARCH(1,1) σ̂_t → volatility regimes                |
-| MS-VAR                 | `ms_var`                   | Regime-switching VAR via HMM on lagged PCs          |
+| MS-VAR                 | `ms_var`                   | Markov-switching VAR(1) (`ms_var_method`)           |
 | Stochastic vol         | `stochastic_vol`           | EWMA / realised-vol proxy → vol regimes             |
 | Change-in-covariance   | `change_in_covariance`     | Rolling corr/cov path → loading/cov breaks          |
 
@@ -582,6 +582,8 @@ Hard-label path (`detection_backend: classical`). Each emits labels → breakpoi
 `algo.hmm_n_init` (default 1) is the number of Gaussian HMM fits for the `hmm` detector and for `dimred: hmm`. Start `i` is seeded with `algo.random_state + i` and the fit with the highest `score()` is kept. An omitted `random_state` with `hmm_n_init` 1 stays unseeded, which is today's single fit. An omitted seed with more than one restart uses seeds `0, 1, …`.
 
 `algo.hdp_fix_transitions` (default false) applies to `sticky_hdp_hmm`. When false, EM updates the transition matrix (`params="stmc"`). When true, that matrix stays at the sticky prior drawn for the fit (`params="smc"`, the `t` update omitted). Start probabilities, means, and covariances are still updated.
+
+`algo.ms_var_method` (default `hamilton`) applies to `ms_var`. `hamilton` fits a Markov-switching VAR(1) on the leading principal components, `y_t | y_{t-1}, s_t ~ N(c_s + A_s y_{t-1}, Σ_s)`, by EM with a Hamilton filter and a Kim smoother. `stacked_hmm` keeps the previous diagonal Gaussian HMM on stacked lags. `ms_var_lags` applies only to `stacked_hmm`; the Hamilton fit is always lag 1.
 
 ```yaml
 # examples
@@ -595,6 +597,7 @@ algo:
   detection_backend: [classical]
   regime_detection_algorithm: [ms_var]
   regimes: [2]
+  ms_var_method: [hamilton]   # stacked_hmm: diagonal HMM on lagged PCs
   ms_var_lags: [1]
   ms_var_n_pc: [3]
 

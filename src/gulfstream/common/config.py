@@ -24,6 +24,7 @@ from gulfstream.common.options import (
     GammaMethod,
     HyperparamMethod,
     MetricsMode,
+    MsVarMethod,
     MultipleTesting,
     PermutationScheme,
     PostProcessing,
@@ -117,6 +118,9 @@ class AlgoConfig(BaseModel):
     random_state: list[int] = Field(default_factory=list)
     hmm_n_init: list[int] = Field(default_factory=list)
     hdp_fix_transitions: list[bool] = Field(default_factory=lambda: [False])
+    ms_var_method: list[MsVarMethod | str] = Field(
+        default_factory=lambda: [MsVarMethod.HAMILTON]
+    )
     ica_max_iter: list[int] = Field(default_factory=list)
     ns_lambda: list[float] = Field(default_factory=list)
     ns_maturities: list[float] = Field(default_factory=list)
@@ -159,6 +163,7 @@ class AlgoConfig(BaseModel):
         "random_state",
         "hmm_n_init",
         "hdp_fix_transitions",
+        "ms_var_method",
         "ica_max_iter",
         "ns_lambda",
         "ns_maturities",
