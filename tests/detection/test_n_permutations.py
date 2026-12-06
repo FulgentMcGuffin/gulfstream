@@ -1,13 +1,17 @@
-"""Explicit ``n_permutations`` is not raised, and a short count warns."""
+"""Permutation count versus α: unset counts are raised; explicit ones are kept."""
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta
 
+import numpy as np
+import polars as pl
 import pytest
 
 from gulfstream.detection import stat_tests
 from gulfstream.detection.stat_tests import _resolve_n_permutations as resolve_n
+from gulfstream.detection.stat_tests import test_breakpoint as run_breakpoint_test
 
 
 @pytest.fixture(autouse=True)
@@ -64,3 +68,35 @@ def test_non_permutation_tests_do_not_warn(
         assert resolve_n("hotelling_t2", 0.01, 50) == 50
         assert resolve_n("ks_pca", 0.01, 50) == 50
     assert caplog.records == []
+
+
+def test_mmd_no_ts_accepts_two_sigma_shift_at_alpha_0_01() -> None:
+    """A 2σ shift on 40 v 40 is significant at α = 0.01 when the count is unset.
+
+    With the historical 50 permutations the p-value floor is 1/51 ≈ 0.0196,
+    so ``mmd_no_ts`` could never accept. An omitted ``n_permutations`` must
+    raise the count until that floor is strictly below 0.01.
+    """
+    rng = np.random.default_rng(0)
+    n = 80
+    values = rng.normal(size=n)
+    values[40:] += 2.0
+    start = datetime(2020, 1, 1)
+    df = pl.DataFrame(
+        {
+            "date": [start + timedelta(days=i) for i in range(n)],
+            "f0": values,
+        }
+    )
+    _stat, p_value, accepted = run_breakpoint_test(
+        df,
+        40,
+        {
+            "choice": "mmd_no_ts",
+            "lag": {"lag": 0},
+            "window": {"window": 40},
+            "significance_level": 0.01,
+        },
+    )
+    assert accepted
+    assert p_value < 0.01
