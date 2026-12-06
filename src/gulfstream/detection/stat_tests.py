@@ -12,7 +12,9 @@ Registered tests (``test.choice``):
 - ``multivariate_cusum`` — Crosier-style MCUSUM of Mahalanobis residuals vs the
   left-window mean; permutation p-value.
 - ``ks_pca`` — Kolmogorov–Smirnov on leading PCA scores of the pooled windows.
+  The reported p-value is Bonferroni: ``min(1, k * min_p)`` over ``k`` components.
 """
+
 from __future__ import annotations
 
 import itertools
@@ -290,7 +292,11 @@ def _ks_pca_stat(x: np.ndarray, y: np.ndarray, gamma: float | None = None) -> fl
 def _ks_pca_test_arrays(
     x: np.ndarray, y: np.ndarray, *, n_components: int | None = None
 ) -> tuple[float, float]:
-    """Return (max KS statistic, min p-value) over PCA score coordinates."""
+    """Return (max KS statistic, Bonferroni p-value) over PCA score coordinates.
+
+    The p-value is ``min(1, k * min_p)``, where ``k`` is the number of components
+    tested and ``min_p`` is the smallest two-sample KS p-value among them.
+    """
     n, m = len(x), len(y)
     p = x.shape[1]
     if n < 2 or m < 2:
@@ -308,7 +314,8 @@ def _ks_pca_test_arrays(
         if res.statistic > best_stat:
             best_stat = float(res.statistic)
         best_p = min(best_p, float(res.pvalue))
-    return best_stat, best_p
+    k = int(scores.shape[1])
+    return best_stat, min(1.0, k * best_p)
 
 
 def _lag1_autocorr(column: np.ndarray) -> float:
@@ -564,7 +571,7 @@ def run_ks_pca_test(
     significance_level: float = 0.05,
     n_components: int | None = None,
 ) -> tuple[float, float, bool]:
-    """KS test on leading PCA scores of the pooled left/right windows."""
+    """KS test on leading PCA scores, with a Bonferroni p-value across components."""
     x, y = _as_2d(left), _as_2d(right)
     stat, p_value = _ks_pca_test_arrays(x, y, n_components=n_components)
     return stat, p_value, p_value < significance_level

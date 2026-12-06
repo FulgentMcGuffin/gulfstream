@@ -652,7 +652,7 @@ Configs: `config/graph1/graph1_wbs_search.yaml`, `config/graph1/graph1_bocpd_sea
 | Energy distance      | `energy_distance`    | No RBF bandwidth; good when kernel tuning is awkward |
 | Hotelling T²         | `hotelling_t2`       | Two-sample mean test (auto-PCA if high-dim)          |
 | Multivariate CUSUM   | `multivariate_cusum` | Crosier MCUSUM of whitened residuals                 |
-| KS on PCA scores     | `ks_pca`             | Kolmogorov–Smirnov on leading pooled PCA scores      |
+| KS on PCA scores     | `ks_pca`             | Kolmogorov–Smirnov on leading pooled PCA scores. The reported p-value is Bonferroni, `min(1, k * min_p)`, over the `k` components tested |
 
 
 ```yaml
