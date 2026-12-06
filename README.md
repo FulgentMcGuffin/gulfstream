@@ -707,11 +707,14 @@ The default `none` keeps each candidate's own accept/reject decision.
 `bh` collects every tested candidate and its p-value inside
 `find_and_test_bkpts`, then applies `fdr_control_breakpoints` at
 `significance_level` before the final breakpoint list is returned. Candidates
-Benjamini–Hochberg rejects are recorded in `invalid_bkpts`. The search still
-follows the single best split in each segment; the correction only filters
-the returned lists. An unset `n_permutations` is raised, as described above,
-so a fully separated break is not dropped only because `1 / (N + 1)` sits
-above `alpha / M`.
+Benjamini–Hochberg rejects are recorded in `invalid_bkpts`. BH does not
+remove the bias from testing the search's own best split: each segment still
+nominates that one split, and its p-value is computed on the same rows that
+selected it. The correction only filters the returned lists. A candidate the
+search did not already accept is not promoted. Sample splitting (choosing the
+split on one sample and testing it on another) is not implemented. An unset
+`n_permutations` is raised, as described above, so a fully separated break is
+not dropped only because `1 / (N + 1)` sits above `alpha / M`.
 
 | Field | Default | Values |
 | ----- | ------- | ------ |
