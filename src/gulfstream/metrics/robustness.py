@@ -2,16 +2,104 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 
 import polars as pl
 
 from gulfstream.common import plotting, utils
 from gulfstream.common.results import SegmentResults
+from gulfstream.detection.stat_tests import (
+    PERMUTATION_TESTS,
+    _configured_n_permutations,
+    _historical_n_permutations,
+)
 from gulfstream.metrics import evaluation as evaluation_tools
 from gulfstream.pipelines import single_pass as single_run
 
 logger = logging.getLogger(__name__)
+
+# One log line per dropped (alpha, blocking tests and counts).
+_logged_unattainable_significance: set[tuple[float, tuple[tuple[str, int], ...]]] = set()
+
+
+def _effective_n_permutations(choice: str, alpha: float, configured: int | None) -> int:
+    """Permutation count the breakpoint test will use.
+
+    Mirrors ``_resolve_n_permutations`` without its explicit-floor warning:
+    an explicit count is kept, and an unset count is raised so
+    ``1 / (N + 1) < alpha``.
+    """
+    if configured is not None:
+        return int(configured)
+    default = _historical_n_permutations(choice)
+    if not math.isfinite(alpha) or alpha <= 0.0:
+        return default
+    return max(default, math.ceil(2.0 / alpha) - 1)
+
+
+def _configured_choices(test: dict) -> list[str]:
+    raw = test.get("choice", "mmd_no_ts")
+    if isinstance(raw, str):
+        return [raw]
+    return [str(item) for item in raw]
+
+
+def omit_unattainable_significance_levels(
+    perturbations: dict,
+    pipeline_params: dict,
+) -> dict:
+    """Drop significance levels a configured permutation test cannot reject at.
+
+    ``N`` is the explicit ``test.n_permutations``, or the unset count raised
+    so ``1 / (N + 1) < alpha``. A level is removed when ``1 / (N + 1) >= alpha``
+    for any configured permutation test. Hotelling T² and KS-PCA keep every
+    level. Each dropped level is logged once. The input mapping is not mutated.
+    """
+    if not perturbations or "significance_level" not in perturbations:
+        return perturbations
+    values = perturbations.get("significance_level") or []
+    test = (pipeline_params.get("test") or {}) if pipeline_params else {}
+    choices = _configured_choices(test)
+    if not any(choice in PERMUTATION_TESTS for choice in choices):
+        return perturbations
+
+    configured = _configured_n_permutations(test)
+    kept: list = []
+    for val in values:
+        alpha = float(val)
+        blocked: list[tuple[str, int, float]] = []
+        for choice in choices:
+            if choice not in PERMUTATION_TESTS:
+                continue
+            n_perm = _effective_n_permutations(choice, alpha, configured)
+            floor = 1.0 / (n_perm + 1)
+            if not math.isfinite(alpha) or alpha <= 0.0 or floor >= alpha:
+                blocked.append((str(choice), n_perm, floor))
+        if not blocked:
+            kept.append(val)
+            continue
+        key = (alpha, tuple(sorted((choice, n_perm) for choice, n_perm, _ in blocked)))
+        if key not in _logged_unattainable_significance:
+            _logged_unattainable_significance.add(key)
+            detail = ", ".join(
+                f"{choice} N={n_perm} floor={floor:.6g}"
+                for choice, n_perm, floor in blocked
+            )
+            logger.warning(
+                "Dropping robustness significance_level=%s; the permutation "
+                "p-value floor is not below alpha (%s).",
+                alpha,
+                detail,
+            )
+    if len(kept) == len(list(values)):
+        return perturbations
+    updated = dict(perturbations)
+    if kept:
+        updated["significance_level"] = kept
+    else:
+        del updated["significance_level"]
+    return updated
 
 
 def _one_at_a_time_perturbations(base_params: dict, perturbations: dict) -> list[tuple[str, dict]]:
@@ -117,13 +205,16 @@ def evaluate_robustness(
 
     tolerance = int(cfg.get("match_tolerance", 5))
     threshold = float(cfg.get("low_persistence_threshold", 0.5))
-    perturbations = cfg.get("perturbations") or {
-        "depth": [1, 2, 3],
-        "significance_level": [0.01, 0.05, 0.1],
-        "min_regime_length": [10, 20, 40],
-    }
-
     pipeline_params = params.get("_pipeline_params") or params
+    perturbations = omit_unattainable_significance_levels(
+        cfg.get("perturbations")
+        or {
+            "depth": [1, 2, 3],
+            "significance_level": [0.01, 0.05, 0.1],
+            "min_regime_length": [10, 20, 40],
+        },
+        pipeline_params,
+    )
     runs = _one_at_a_time_perturbations(pipeline_params, perturbations)
     if not runs:
         return baseline

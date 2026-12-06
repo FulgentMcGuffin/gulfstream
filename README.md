@@ -684,7 +684,10 @@ or 100 for `mmd_perm`, raised to `max(default, ceil(2 / alpha) - 1)` so
 `1 / (N + 1)` is strictly below `significance_level`. An explicit integer is
 used as given. If that integer leaves `1 / (N + 1)` at or above
 `significance_level`, a warning is logged once per test, count, and alpha.
-Hotelling T² and KS-PCA do not use the count and do not warn.
+Hotelling T² and KS-PCA do not use the count and do not warn. Robustness and
+uncertainty drop a `significance_level` perturbation when that floor is not
+strictly below the perturbed level for any configured permutation test, and
+log the drop once. Hotelling T² and KS-PCA keep every perturbed level.
 
 ```yaml
 test:

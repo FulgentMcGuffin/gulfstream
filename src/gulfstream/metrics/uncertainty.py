@@ -58,11 +58,15 @@ def _collect_robustness_samples(
 ) -> list[list[int]]:
     pipeline_params = params.get("_pipeline_params") or params
     cfg = params.get("robustness") or {}
-    perturbations = cfg.get("perturbations") or {
-        "depth": [1, 2],
-        "significance_level": [0.01, 0.05],
-        "min_regime_length": [10, 20],
-    }
+    perturbations = robustness_mod.omit_unattainable_significance_levels(
+        cfg.get("perturbations")
+        or {
+            "depth": [1, 2],
+            "significance_level": [0.01, 0.05],
+            "min_regime_length": [10, 20],
+        },
+        pipeline_params,
+    )
     runs = robustness_mod._one_at_a_time_perturbations(pipeline_params, perturbations)
     samples: list[list[int]] = []
     slim_base = _slim_params(pipeline_params)
