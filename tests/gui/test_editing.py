@@ -26,7 +26,7 @@ def test_every_row_loads_its_current_value(window) -> None:
         page.refresh()
     detection = window.detection_page
     assert detection.rows["algo.dimred"].value() == ["pca"]
-    assert detection.rows["algo.search_method"].value() == ["pelt"]
+    assert detection.rows["algo.search_method"].value() == ["dynp"]
     assert detection.rows["test.significance_level"].value() == [0.05]
 
 

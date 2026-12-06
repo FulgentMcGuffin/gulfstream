@@ -200,7 +200,7 @@ class RunPage(BasePage):
             model = _first(document.get("algo.regime_detection_algorithm")) or "a model"
             steps.append(f"Find regimes by fitting <b>{model.replace('_', ' ')}</b>")
         else:
-            search = _first(document.get("algo.search_method")) or "pelt"
+            search = _first(document.get("algo.search_method")) or "dynp"
             test = _first(document.get("test.choice")) or "mmd_no_ts"
             steps.append(
                 f"Search for changes with <b>{search.upper()}</b> and confirm each one "

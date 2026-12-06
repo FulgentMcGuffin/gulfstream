@@ -160,7 +160,8 @@ _ALGO: list[FieldSpec] = [
         tier=Tier.SIMPLE,
         depends_on="algo.detection_backend",
         depends_value="kernel_ruptures",
-        help="PELT is fast and a good default. WBS and BOCPD suit noisier series; "
+        help="Dynamic programming (dynp) is the default single-split search. "
+        "PELT is the penalty search. WBS and BOCPD suit noisier series; "
         "MOSUM and KCP scan with a moving window.",
     ),
     _spec(

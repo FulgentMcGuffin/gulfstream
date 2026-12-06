@@ -45,7 +45,7 @@ def kernel_ruptures_generator(
 
 def late_algo_param_combos(params: dict) -> Iterator[dict]:
     depths = params["algo"].get("depth", [1])
-    search_methods = params["algo"].get("search_method", [SearchMethod.PELT])
+    search_methods = params["algo"].get("search_method", [SearchMethod.DYNP])
     for depth in depths:
         for search in search_methods:
             yield {"depth": depth, "search_method": search}
@@ -98,17 +98,19 @@ def candidate_breakpoints(
     signal: np.ndarray,
     kernel_params: dict,
     *,
-    search_method: str = SearchMethod.PELT,
+    search_method: str = SearchMethod.DYNP,
     min_size: int = 10,
     algo_params: dict | None = None,
     n_bkps: int | None = None,
 ) -> list[int]:
-    """Find candidate breakpoints via PELT, Binseg, BottomUp, WBS, BOCPD, MOSUM, or KCP.
+    """Find candidate breakpoints via Dynp, PELT, Binseg, BottomUp, WBS, BOCPD, MOSUM, or KCP.
 
-    When ``n_bkps`` is 1, PELT, WBS, BOCPD, and MOSUM run as themselves and
-    return one candidate: the largest ruptures cost reduction (PELT, and WBS
-    when it proposes more than one), the highest run-length-0 posterior
-    (BOCPD), or the largest MOSUM statistic.
+    ``dynp`` is exact dynamic programming (``ruptures.Dynp``) for ``n_bkps``
+    breaks. That is the historical one-break recursion. When ``n_bkps`` is 1,
+    PELT, WBS, BOCPD, and MOSUM run as themselves and return one candidate:
+    the largest ruptures cost reduction (PELT, and WBS when it proposes more
+    than one), the highest run-length-0 posterior (BOCPD), or the largest
+    MOSUM statistic.
     """
     from gulfstream.detection import search as search_mod
 
@@ -175,6 +177,9 @@ def candidate_breakpoints(
             kernel_name = "rbf" if cost == "rbf" else "linear"
             algo = rpt.KernelCPD(kernel=kernel_name, params=cost_params, min_size=min_size)
             bkpts = algo.fit_predict(signal, n_bkps=n_bkps)
+        elif method == SearchMethod.DYNP or method == "dynp":
+            algo = rpt.Dynp(model=cost, params=cost_params, min_size=min_size, jump=5)
+            bkpts = algo.fit_predict(signal, n_bkps=n_bkps)
         else:
             algo = rpt.Pelt(model=cost, params=cost_params, min_size=min_size)
             pen = float(np.log(max(n, 2)) * np.std(signal) ** 2)
@@ -238,9 +243,9 @@ def find_and_test_bkpts(
 ) -> SegmentResults:
     """Recursive change-point search with statistical accept/reject."""
     depth = int(case_params["algo"].get("depth", 1))
-    search_method = case_params["algo"].get("search_method", SearchMethod.PELT)
+    search_method = case_params["algo"].get("search_method", SearchMethod.DYNP)
     if isinstance(search_method, list):
-        search_method = search_method[0] if search_method else SearchMethod.PELT
+        search_method = search_method[0] if search_method else SearchMethod.DYNP
     kernel_params = case_params["algo"].get("ruptures_kernel_params", {"kernel": "rbf"})
     if isinstance(kernel_params, list):
         kernel_params = kernel_params[0] if kernel_params else {"kernel": "rbf"}

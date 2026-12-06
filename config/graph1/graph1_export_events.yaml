@@ -5,7 +5,7 @@ algo:
   threshold: [0.9]
   recursive_method: [full]
   depth: [2]
-  search_method: [pelt]
+  search_method: [dynp]
   detection_backend: [kernel_ruptures]
   feature_map_approx_method: [rff]
   feature_map_kernel_params:

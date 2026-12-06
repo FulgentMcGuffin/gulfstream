@@ -516,7 +516,7 @@ Prefer `import gulfstream` over pipeline internals (`run_graph1`, Hamilton nodes
 | **energy_distance**                            | Distribution-free two-sample test (no kernel bandwidth)                                                      |
 | **hotelling_t2 / multivariate_cusum / ks_pca** | Parametric / score-based breakpoint tests (`test.choice`)                                                    |
 | **mmd_linear**                                 | Gretton linear-time MMD² estimator                                                                           |
-| **PELT / Binseg / BottomUp / WBS / BOCPD / MOSUM / KCP** | Candidate breakpoint search (`algo.search_method`)                                                  |
+| **Dynp / PELT / Binseg / BottomUp / WBS / BOCPD / MOSUM / KCP** | Candidate breakpoint search (`algo.search_method`). Default is `dynp` |
 | **detection_backend**                          | `kernel_ruptures` (default) or `classical` hard-label detectors                                              |
 | **classical detector**                         | Hard-label method via `algo.regime_detection_algorithm` (k-means, HMM, jump_model, sticky_hdp_hmm, garch, …) |
 | **ESS window**                                 | Data-driven MMD window from effective sample size (`test.window.method: ess`)                                |
@@ -614,7 +614,8 @@ Configs: `config/graph1/classical_*.yaml`.
 
 | Method                    | YAML value | Notes                                                                    |
 | ------------------------- | ---------- | ------------------------------------------------------------------------- |
-| PELT                      | `pelt`     | Default — exact segmentation with penalty                                 |
+| Dynamic programming       | `dynp`     | Default. Exact segmentation for a fixed break count (`ruptures.Dynp`). This is what a one-break `pelt` recursion did before the search fix |
+| PELT                      | `pelt`     | Penalty search. With one requested break, keeps the largest cost reduction |
 | Binary segmentation       | `binseg`   | Greedy top-down splits                                                    |
 | Bottom-up                 | `bottomup` | Agglomerative merge of segments                                           |
 | Wild Binary Segmentation  | `wbs`      | Fryzlewicz WBS — random-interval CUSUM (good for close breaks)            |
@@ -625,7 +626,7 @@ Configs: `config/graph1/classical_*.yaml`.
 
 ```yaml
 algo:
-  search_method: [wbs]       # or [bocpd] | [binseg] | [bottomup] | [mosum] | [kcp]
+  search_method: [dynp]      # or [pelt] | [wbs] | [bocpd] | [binseg] | [bottomup] | [mosum] | [kcp]
   wbs_n_intervals: [200]     # WBS only
   random_state: [42]
   # bocpd_hazard: [0.01]     # BOCPD only — expected run length ≈ 1/hazard

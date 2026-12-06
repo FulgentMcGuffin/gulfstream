@@ -4,7 +4,7 @@ algo:
   threshold: [0.9]
   recursive_method: [full]
   depth: [2]
-  search_method: [pelt]  # pelt | binseg | bottomup | wbs | bocpd
+  search_method: [dynp]  # dynp | pelt | binseg | bottomup | wbs | bocpd
   detection_backend: [kernel_ruptures]  # kernel_ruptures | classical
   feature_map_approx_method: [rff]
   feature_map_kernel_params:

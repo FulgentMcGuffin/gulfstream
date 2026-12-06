@@ -77,6 +77,7 @@ class StatTest(StrEnum):
 class SearchMethod(StrEnum):
     """Candidate breakpoint search algorithms (``algo.search_method``)."""
 
+    DYNP = "dynp"
     PELT = "pelt"
     BINSEG = "binseg"
     BOTTOMUP = "bottomup"

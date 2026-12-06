@@ -41,7 +41,7 @@ _GRAPH1: dict[str, Any] = {
         "threshold": [0.9],
         "recursive_method": [str(RecursiveMethod.FULL)],
         "depth": [2],
-        "search_method": [str(SearchMethod.PELT)],
+        "search_method": [str(SearchMethod.DYNP)],
         "detection_backend": [str(DetectionBackend.KERNEL_RUPTURES)],
         "feature_map_approx_method": [str(FeatureMapApprox.RFF)],
         "feature_map_kernel_params": [dict(DEFAULT_KERNEL)],

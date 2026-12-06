@@ -84,7 +84,7 @@ class AlgoConfig(BaseModel):
     )
     depth: list[int] = Field(default_factory=lambda: [1])
     search_method: list[SearchMethod | str] = Field(
-        default_factory=lambda: [SearchMethod.PELT]
+        default_factory=lambda: [SearchMethod.DYNP]
     )
     detection_backend: list[DetectionBackend | str] = Field(
         default_factory=lambda: [DetectionBackend.KERNEL_RUPTURES]

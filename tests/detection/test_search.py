@@ -1,6 +1,7 @@
-"""MOSUM (moving-sum scanner) and KCP (kernel change-point) candidate search."""
+"""MOSUM (moving-sum scanner), KCP, and Dynp candidate search."""
 import numpy as np
 import pytest
+import ruptures as rpt
 
 from gulfstream.detection.algorithm import candidate_breakpoints
 from gulfstream.detection.search import moving_sum_scanner
@@ -72,6 +73,23 @@ def test_candidate_breakpoints_dispatches_kcp():
     # Both true breaks (~n/3, ~2n/3) should be recovered within a loose tolerance.
     assert any(abs(b - n // 3) <= 15 for b in bkpts)
     assert any(abs(b - 2 * n // 3) <= 15 for b in bkpts)
+
+
+def test_candidate_breakpoints_dynp_matches_ruptures_dynp():
+    """``search_method: dynp`` is ``ruptures.Dynp`` for the requested break count."""
+    rng = np.random.default_rng(1)
+    signal = rng.normal(size=(180, 1))
+    signal[60:120] += 3.0
+    bkpts = candidate_breakpoints(
+        signal,
+        {"kernel": "l2"},
+        search_method="dynp",
+        min_size=10,
+        n_bkps=1,
+    )
+    direct = rpt.Dynp(model="l2", min_size=10, jump=5).fit_predict(signal, n_bkps=1)
+    kept = [int(b) for b in direct if 0 < int(b) < len(signal) - 1]
+    assert bkpts == kept == [120]
 
 
 def test_candidate_breakpoints_kcp_single_break_matches_dynp_quality():

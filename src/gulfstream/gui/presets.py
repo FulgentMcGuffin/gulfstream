@@ -101,7 +101,7 @@ def _describe_config(raw: dict[str, Any]) -> str:
         parts.append(f"Classical model: {str(model).replace('_', ' ')}")
     else:
         parts.append(
-            f"Search: {str(_first(algo.get('search_method')) or 'pelt').upper()}"
+            f"Search: {str(_first(algo.get('search_method')) or 'dynp').upper()}"
         )
         test = _first((raw.get("test") or {}).get("choice")) or "mmd_no_ts"
         parts.append(f"test {str(test).replace('_', ' ')}")
