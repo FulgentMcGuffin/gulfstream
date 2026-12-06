@@ -15,6 +15,9 @@ class AlgoResults:
     bkpts: list[int]
     labels: list[int]
     params: dict | None = None
+    # Detector state ids. Recurring visits share an id. ``labels`` after
+    # ``convert_results`` are contiguous run ids instead.
+    state_labels: list[int] | None = None
 
 
 @dataclass
@@ -41,6 +44,9 @@ class SegmentResults:
     regime_zscores: dict[str, Any] | None = None
     bkpt_selection_info: dict[str, Any] | None = None
     forecast: dict[str, Any] | None = None
+    # Hard-label detector state ids (recurring visits share an id). ``labels``
+    # stay contiguous run ids. None on the kernel_ruptures path.
+    state_labels: list[int] | None = None
 
 
 @dataclass

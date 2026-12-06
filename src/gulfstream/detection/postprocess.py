@@ -220,7 +220,12 @@ def _classical_majority_voting(
 
     bkpts = sorted(b for b in res.bkpts if 0 < b < length - 1)
     if not bkpts:
-        return AR(bkpts=[], labels=[0] * length, params=res.params)
+        return AR(
+            bkpts=[],
+            labels=[0] * length,
+            params=res.params,
+            state_labels=_detector_state_labels(res),
+        )
 
     kept: list[int] = []
     edges = [0] + bkpts + [length]
@@ -234,7 +239,12 @@ def _classical_majority_voting(
         pass
 
     labels = utils.convert_bkpts_to_labels(kept, length)
-    return AR(bkpts=kept, labels=labels, params=res.params)
+    return AR(
+        bkpts=kept,
+        labels=labels,
+        params=res.params,
+        state_labels=_detector_state_labels(res),
+    )
 
 
 def classical_post_process(
@@ -260,6 +270,7 @@ def classical_post_process(
             bkpts=list(res.bkpts),
             labels=list(res.labels) if res.labels is not None else None,
             params=res.params,
+            state_labels=_detector_state_labels(res),
         )
     elif method == PostProcessing.MAJORITY_VOTING:
         processed = _classical_majority_voting(
@@ -279,8 +290,28 @@ def classical_post_process(
     return algo_results_to_segment(converted)
 
 
+def _detector_state_labels(res: AlgoResults) -> list[int] | None:
+    """Return an already-carried state sequence, else the detector's labels."""
+    if res.state_labels is not None:
+        return [int(x) for x in res.state_labels]
+    if res.labels is None:
+        return None
+    return [int(x) for x in res.labels]
+
+
+def _copied_state_labels(res: AlgoResults | SegmentResults) -> list[int] | None:
+    state = res.state_labels
+    if state is None:
+        return None
+    return [int(x) for x in state]
+
+
 def algo_results_to_segment(res: AlgoResults | SegmentResults) -> SegmentResults:
-    """Normalize classical AlgoResults into SegmentResults."""
+    """Normalize classical AlgoResults into SegmentResults.
+
+    ``labels`` stay contiguous run ids. ``state_labels`` are the detector's
+    own state ids when ``convert_results`` carried them.
+    """
     if isinstance(res, SegmentResults):
         hierarchy = res.hierarchy or {b: 1 for b in res.bkpts}
         return SegmentResults(
@@ -293,6 +324,7 @@ def algo_results_to_segment(res: AlgoResults | SegmentResults) -> SegmentResults
             persistence=dict(res.persistence or {}),
             low_confidence_bkpts=list(res.low_confidence_bkpts or []),
             stability_score=res.stability_score,
+            state_labels=_copied_state_labels(res),
         )
     hierarchy = {b: 1 for b in res.bkpts}
     return SegmentResults(
@@ -302,6 +334,7 @@ def algo_results_to_segment(res: AlgoResults | SegmentResults) -> SegmentResults
         hierarchy=hierarchy,
         labels=list(res.labels) if res.labels is not None else None,
         params=res.params,
+        state_labels=_copied_state_labels(res),
     )
 
 

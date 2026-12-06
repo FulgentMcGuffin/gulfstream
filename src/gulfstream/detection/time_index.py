@@ -83,14 +83,26 @@ def get_regime_intervals_from_labels(labels: list[int], index) -> pl.DataFrame:
 get_regime_intervals_legacy = get_regime_intervals_from_labels
 
 
+def _aligned_state_labels(labels: list[int] | None, length: int) -> list[int] | None:
+    """Copy a per-row state sequence when it indexes ``length`` rows.
+
+    A shorter sequence (DMD window units) is left unset. Remapping those
+    indices is a separate item.
+    """
+    if labels is None or len(labels) != length:
+        return None
+    return [int(x) for x in labels]
+
+
 def convert_results(
     res: SegmentResults | AlgoResults,
     length: int,
 ) -> SegmentResults | AlgoResults:
-    """Identity conversion when dimred length equals original length.
+    """Clamp breakpoints onto ``length`` rows.
 
-    For DMD-style index remapping, callers should set algo params; core path
-    (PCA/raw) uses 1:1 indexing so this is a shallow copy with clamped bkpts.
+    Hard-label ``AlgoResults`` keep the detector's own state ids on
+    ``state_labels`` and replace ``labels`` with contiguous run ids.
+    A label sequence whose length is not ``length`` is not attached.
     """
     def _clamp(bkpts: list[int]) -> list[int]:
         return [b for b in bkpts if 0 < b < length - 1]
@@ -112,12 +124,15 @@ def convert_results(
             hierarchy=new_hier,
             labels=labels,
             params=res.params,
+            state_labels=_aligned_state_labels(res.state_labels, length),
         )
     new_bkpts = _clamp(list(res.bkpts))
+    carried = res.state_labels if res.state_labels is not None else res.labels
     return AlgoResults(
         bkpts=new_bkpts,
         labels=bkpts_to_labels(new_bkpts, length),
         params=res.params,
+        state_labels=_aligned_state_labels(carried, length),
     )
 
 
@@ -133,6 +148,7 @@ def _shift_algo_results(res: SegmentResults, start: int) -> SegmentResults:
         hierarchy={k + start: v for k, v in res.hierarchy.items()},
         labels=res.labels,
         params=res.params,
+        state_labels=list(res.state_labels) if res.state_labels is not None else None,
     )
 
 
