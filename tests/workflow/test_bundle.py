@@ -158,3 +158,43 @@ def test_export_for_cli_produces_loadable_yaml(tmp_path) -> None:
     assert len(written) == 3
     for path in written:
         assert yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def test_broadcast_seed_seeds_the_kernel_feature_map(tmp_path) -> None:
+    """A reproducible workflow seed is the RFF seed, not the global RNG."""
+    from datetime import datetime, timedelta
+
+    import numpy as np
+    import polars as pl
+
+    from gulfstream.features.kernel_map import feature_map_generator, map_data
+
+    workflow = Workflow(reproducible=True, seed=11)
+    run = materialize(workflow, tmp_path / "run")
+    stage = run.stage(StageKind.GRAPH1)
+    assert stage is not None
+    written = yaml.safe_load(stage.config_path.read_text(encoding="utf-8"))
+    assert written["algo"]["random_state"] == [11]
+    written["algo"]["num_features"] = [4]
+    written["algo"]["feature_map_kernel_params"] = [{"kernel": "rbf", "gamma": 0.5}]
+
+    rng = np.random.default_rng(0)
+    n = 24
+    start = datetime(2020, 1, 1)
+    frame = pl.DataFrame(
+        {
+            "date": [start + timedelta(days=i) for i in range(n)],
+            "f0": rng.normal(size=n),
+            "f1": rng.normal(size=n),
+        }
+    )
+    kernel = {"kernel": "rbf", "gamma": 0.5}
+    np.random.seed(1)
+    first = next(feature_map_generator(frame, written)).dfs[0]
+    np.random.seed(99)
+    second = next(feature_map_generator(frame, written)).dfs[0]
+    direct = map_data(
+        frame, "rff", num_features=4, kernel_params=kernel, random_state=11
+    ).df
+    assert first.equals(second)
+    assert first.equals(direct)
