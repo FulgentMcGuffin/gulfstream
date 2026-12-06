@@ -7,6 +7,9 @@ algo:
   depth: [2]
   search_method: [wbs]
   wbs_n_intervals: [200]
+  # Let WBS accept several CUSUM peaks per split (capped at this count).
+  # n_bkps=1 keeps only the maximum CUSUM gain.
+  recursive_n_bkps: [5]
   random_state: [42]
   detection_backend: [kernel_ruptures]
   feature_map_approx_method: [rff]

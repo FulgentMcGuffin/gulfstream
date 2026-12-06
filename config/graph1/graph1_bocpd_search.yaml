@@ -9,6 +9,9 @@ algo:
   bocpd_hazard: [0.01]
   bocpd_threshold: [0.4]
   bocpd_max_run: [200]
+  # n_bkps=1 keeps only the highest run-length-0 posterior.
+  # A larger count returns every threshold crossing.
+  recursive_n_bkps: [5]
   detection_backend: [kernel_ruptures]
   feature_map_approx_method: [rff]
   feature_map_kernel_params:
