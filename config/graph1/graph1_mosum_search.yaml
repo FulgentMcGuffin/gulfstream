@@ -7,8 +7,8 @@ algo:
   depth: [2]
   search_method: [mosum]
   mosum_bandwidth: [25]
-  # Let MOSUM's own two-window scan propose several candidates per split,
-  # instead of the recursive default (n_bkps=1) that falls back to Dynp.
+  # Let MOSUM's own two-window scan propose several candidates per split.
+  # n_bkps=1 keeps only the largest MOSUM statistic.
   recursive_n_bkps: [5]
   detection_backend: [kernel_ruptures]
   feature_map_approx_method: [rff]

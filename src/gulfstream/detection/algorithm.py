@@ -59,6 +59,41 @@ def _cost_and_params(kernel_params: dict) -> tuple[str, dict | None]:
     return cost, None
 
 
+def _strongest_cost_reduction(
+    signal: np.ndarray,
+    cost: str,
+    cost_params: dict | None,
+    bkpts: list[int],
+) -> int | None:
+    """Index in ``bkpts`` whose single split reduces the ruptures cost the most.
+
+    Ties keep the earlier index. The terminal index ``n`` is ignored.
+    """
+    series = np.asarray(signal, dtype=float)
+    if series.ndim == 1:
+        series = series.reshape(-1, 1)
+    n = int(series.shape[0])
+    usable: list[int] = []
+    for raw in bkpts:
+        index = int(raw)
+        if 0 < index < n - 1 and index not in usable:
+            usable.append(index)
+    if not usable:
+        return None
+    if len(usable) == 1:
+        return usable[0]
+    model = rpt.costs.cost_factory(model=cost, **(cost_params or {})).fit(series)
+    base = float(model.error(0, n))
+    best = usable[0]
+    best_gain = float("-inf")
+    for index in usable:
+        gain = base - float(model.error(0, index)) - float(model.error(index, n))
+        if gain > best_gain or (gain == best_gain and index < best):
+            best_gain = gain
+            best = index
+    return best
+
+
 def candidate_breakpoints(
     signal: np.ndarray,
     kernel_params: dict,
@@ -68,7 +103,13 @@ def candidate_breakpoints(
     algo_params: dict | None = None,
     n_bkps: int | None = None,
 ) -> list[int]:
-    """Find candidate breakpoints via PELT, Binseg, BottomUp, WBS, BOCPD, MOSUM, or KCP."""
+    """Find candidate breakpoints via PELT, Binseg, BottomUp, WBS, BOCPD, MOSUM, or KCP.
+
+    When ``n_bkps`` is 1, PELT, WBS, BOCPD, and MOSUM run as themselves and
+    return one candidate: the largest ruptures cost reduction (PELT, and WBS
+    when it proposes more than one), the highest run-length-0 posterior
+    (BOCPD), or the largest MOSUM statistic.
+    """
     from gulfstream.detection import search as search_mod
 
     cost, cost_params = _cost_and_params(kernel_params)
@@ -77,18 +118,7 @@ def candidate_breakpoints(
     algo_params = algo_params or {}
     n_bkps = max(1, n // 50) if n_bkps is None else max(1, int(n_bkps))
     try:
-        if n_bkps == 1 and method in (
-            SearchMethod.PELT,
-            SearchMethod.BOCPD,
-            SearchMethod.WBS,
-            SearchMethod.MOSUM,
-            "wbs",
-            "bocpd",
-            "mosum",
-        ):
-            algo = rpt.Dynp(model=cost, params=cost_params, min_size=min_size, jump=5)
-            bkpts = algo.fit_predict(signal, n_bkps=1)
-        elif method == SearchMethod.BINSEG:
+        if method == SearchMethod.BINSEG:
             algo = rpt.Binseg(model=cost, params=cost_params, min_size=min_size, jump=5)
             bkpts = algo.fit_predict(signal, n_bkps=n_bkps)
         elif method == SearchMethod.BOTTOMUP:
@@ -109,6 +139,11 @@ def candidate_breakpoints(
                 threshold=None if thr is None else float(thr),
                 random_state=None if seed is None else int(seed),
             )
+            # n_bkps=1 already keeps WBS's maximum CUSUM gain. If a caller
+            # still receives several indices, rank them by ruptures cost.
+            if n_bkps == 1 and len(bkpts) > 1:
+                kept = _strongest_cost_reduction(signal, cost, cost_params, bkpts)
+                bkpts = [] if kept is None else [kept]
         elif method == SearchMethod.BOCPD or method == "bocpd":
             hazards = algo_params.get("bocpd_hazard", [1.0 / 100.0])
             thresholds = algo_params.get("bocpd_threshold", [0.5])
@@ -122,6 +157,7 @@ def candidate_breakpoints(
                 threshold=thr,
                 max_run=None if max_run is None else int(max_run),
                 min_size=min_size,
+                strongest_only=n_bkps == 1,
             )
         elif method == SearchMethod.MOSUM or method == "mosum":
             bandwidths = algo_params.get("mosum_bandwidth", [20])
@@ -143,6 +179,9 @@ def candidate_breakpoints(
             algo = rpt.Pelt(model=cost, params=cost_params, min_size=min_size)
             pen = float(np.log(max(n, 2)) * np.std(signal) ** 2)
             bkpts = algo.fit_predict(signal, pen=pen)
+            if n_bkps == 1:
+                kept = _strongest_cost_reduction(signal, cost, cost_params, bkpts)
+                bkpts = [] if kept is None else [kept]
     except Exception:
         logger.exception("%s failed; falling back to Dynp single break", method)
         try:

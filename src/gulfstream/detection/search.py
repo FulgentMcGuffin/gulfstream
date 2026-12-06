@@ -177,12 +177,15 @@ def bayesian_online_changepoint_detection(
     threshold: float = 0.5,
     max_run: int | None = None,
     min_size: int = 10,
+    strongest_only: bool = False,
 ) -> list[int]:
     """Bayesian Online Changepoint Detection (Adams & MacKay) candidates.
 
     Constant hazard rate; independent Normal-Inverse-Gamma observations after
     a light PCA projection. Returns indices where the posterior mass on run
     length 0 exceeds ``threshold``, with a ``min_size`` refractory period.
+    ``strongest_only`` ignores that refractory list and returns the single
+    index with the highest run-length-0 posterior among threshold crossings.
     """
     X = _project(_as_2d(signal))
     n, d = X.shape
@@ -212,6 +215,7 @@ def bayesian_online_changepoint_detection(
     betas = np.tile(beta0, (R + 1, 1))
 
     candidates: list[int] = []
+    peaks: list[tuple[int, float]] = []
     last_cp = -min_size
 
     for t in range(n):
@@ -258,14 +262,11 @@ def bayesian_online_changepoint_detection(
         new_log_P = np.log(np.maximum(probs, 1e-300))
 
         cp_prob = float(probs[0])
-        if (
-            t >= min_size
-            and t < n - min_size
-            and cp_prob >= threshold
-            and t - last_cp >= min_size
-        ):
-            candidates.append(t)
-            last_cp = t
+        if t >= min_size and t < n - min_size and cp_prob >= threshold:
+            peaks.append((t, cp_prob))
+            if t - last_cp >= min_size:
+                candidates.append(t)
+                last_cp = t
 
         # Update sufficient statistics for surviving run lengths
         new_means = np.tile(mu0, (R + 1, 1))
@@ -296,6 +297,14 @@ def bayesian_online_changepoint_detection(
         log_P = new_log_P
         means, kappas, alphas, betas = new_means, new_kappas, new_alphas, new_betas
 
+    if strongest_only:
+        if not peaks:
+            return []
+        best_t, best_p = peaks[0]
+        for index, prob in peaks[1:]:
+            if prob > best_p or (prob == best_p and index < best_t):
+                best_t, best_p = index, prob
+        return [best_t] if 0 < best_t < n - 1 else []
     return [int(b) for b in candidates if 0 < b < n - 1]
 
 
