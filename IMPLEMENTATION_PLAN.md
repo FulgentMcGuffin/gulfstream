@@ -21,7 +21,7 @@ Ground rules for every item below:
 
 - [ ] Permutation count must allow the configured α (manual §8.3, item 2)
   - [x] Add `test.n_permutations` (default `None` = today's 50, or 100 for `mmd_perm`). When `None`, raise the count to `max(default, ceil(2 / alpha) - 1)` so that `1 / (N + 1) < alpha` (`TestConfig.n_permutations`; `test_param_combos` copies it; `_resolve_n_permutations` / `_historical_n_permutations` / `_configured_n_permutations` in `detection/stat_tests.py` feed `test_breakpoint` for `mmd_*`, `energy_distance`, and `multivariate_cusum`; FieldSpec `test.n_permutations`; README permutation section; at α = 0.05 the count stays 50 or 100, at α = 0.01 unset `mmd_no_ts` uses 199 because `ceil(2/0.01)-1 = 199` and `1/200 = 0.005 < 0.01`; explicit counts are not raised; gate `uv run pytest -x -q -m "not slow"` 146 passed, 5 deselected)
-  - [ ] Log a warning when an explicit `n_permutations` makes `1 / (N + 1) >= alpha`
+  - [x] Log a warning when an explicit `n_permutations` makes `1 / (N + 1) >= alpha` (`_warn_explicit_permutation_floor` in `detection/stat_tests.py`, called from `_resolve_n_permutations` when the count is set; logged once per `(choice, N, alpha)` for permutation tests; explicit count is not raised; Hotelling T² and KS-PCA stay silent; README permutation section; `tests/detection/test_n_permutations.py` 6 passed; gate `uv run pytest -x -q -m "not slow"` 152 passed, 5 deselected)
   - [ ] Test: with `significance_level = 0.01` and a strong 2σ mean shift (40 v 40), `mmd_no_ts` accepts (today it can never accept, because the p-value floor is 0.0196)
   - [ ] Test: with α = 0.05 and no explicit count, the p-values equal today's for a fixed seed
 

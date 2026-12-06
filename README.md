@@ -682,7 +682,9 @@ setting. The default `iid` scheme keeps the historical row shuffle.
 `test.n_permutations` (default `null`) is the reshuffle count. `null` means 50,
 or 100 for `mmd_perm`, raised to `max(default, ceil(2 / alpha) - 1)` so
 `1 / (N + 1)` is strictly below `significance_level`. An explicit integer is
-used as given. Hotelling T² and KS-PCA do not use it.
+used as given. If that integer leaves `1 / (N + 1)` at or above
+`significance_level`, a warning is logged once per test, count, and alpha.
+Hotelling T² and KS-PCA do not use the count and do not warn.
 
 ```yaml
 test:

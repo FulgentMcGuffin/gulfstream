@@ -39,6 +39,15 @@ MMD_TESTS = (
     StatTest.MMD_LINEAR,
 )
 
+# Tests whose p-value is (count + 1) / (n_permutations + 1).
+PERMUTATION_TESTS = frozenset(
+    MMD_TESTS + (StatTest.ENERGY_DISTANCE, StatTest.MULTIVARIATE_CUSUM)
+)
+
+# One warning per (test, explicit count, alpha). Candidate search calls the
+# resolver once per breakpoint.
+_warned_permutation_floors: set[tuple[str, int, float]] = set()
+
 DEFAULT_STATS = {choice: (0.0, 1.0) for choice in StatTest}
 
 STAT_COLUMN_NAMES = {
@@ -566,6 +575,39 @@ def _historical_n_permutations(choice: str) -> int:
     return 100 if choice == StatTest.MMD_PERM else 50
 
 
+def _warn_explicit_permutation_floor(
+    choice: str,
+    significance_level: float,
+    n_permutations: int,
+) -> None:
+    """Warn once when an explicit count cannot reject at ``significance_level``.
+
+    Hotelling T² and KS-PCA ignore the count. Unset counts are raised before
+    they reach this function, so they never warn.
+    """
+    if choice not in PERMUTATION_TESTS:
+        return
+    alpha = float(significance_level)
+    if not math.isfinite(alpha) or alpha <= 0.0:
+        return
+    floor = 1.0 / (n_permutations + 1)
+    if floor < alpha:
+        return
+    key = (str(choice), n_permutations, alpha)
+    if key in _warned_permutation_floors:
+        return
+    _warned_permutation_floors.add(key)
+    logger.warning(
+        "Explicit n_permutations=%s for %s cannot reach significance_level=%s: "
+        "the permutation p-value floor is 1/(%s+1)=%.6g.",
+        n_permutations,
+        choice,
+        alpha,
+        n_permutations,
+        floor,
+    )
+
+
 def _resolve_n_permutations(
     choice: str,
     significance_level: float,
@@ -573,11 +615,14 @@ def _resolve_n_permutations(
 ) -> int:
     """Permutation count for one test.
 
-    An explicit count is used as given. ``None`` means the historical default,
-    raised to ``max(default, ceil(2 / alpha) - 1)`` so ``1 / (N + 1) < alpha``.
+    An explicit count is used as given. When that count leaves
+    ``1 / (N + 1) >= alpha`` on a permutation test, a warning is logged once.
+    ``None`` means the historical default, raised to
+    ``max(default, ceil(2 / alpha) - 1)`` so ``1 / (N + 1) < alpha``.
     """
     default = _historical_n_permutations(choice)
     if configured is not None:
+        _warn_explicit_permutation_floor(choice, significance_level, configured)
         return configured
     alpha = float(significance_level)
     if not math.isfinite(alpha) or alpha <= 0.0:
