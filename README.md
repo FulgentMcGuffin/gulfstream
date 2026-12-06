@@ -572,7 +572,7 @@ Hard-label path (`detection_backend: classical`). Each emits labels → breakpoi
 | MSAR                   | `msar`                     | Markov-switching AR on PC1                          |
 | Ruptures / Wasserstein | `ruptures` / `wasserstein` | Segmentation / OT clustering                        |
 | Jump model             | `jump_model`               | Temporal clustering + jump penalty λ                |
-| Sticky HDP-HMM         | `sticky_hdp_hmm`           | Truncated sticky HDP-HMM (Fox κ)                    |
+| Sticky HDP-HMM         | `sticky_hdp_hmm`           | Truncated sticky HDP-HMM (Fox κ, `hdp_fix_transitions`) |
 | GARCH vol regimes      | `garch`                    | GARCH(1,1) σ̂_t → volatility regimes                |
 | MS-VAR                 | `ms_var`                   | Regime-switching VAR via HMM on lagged PCs          |
 | Stochastic vol         | `stochastic_vol`           | EWMA / realised-vol proxy → vol regimes             |
@@ -580,6 +580,8 @@ Hard-label path (`detection_backend: classical`). Each emits labels → breakpoi
 
 
 `algo.hmm_n_init` (default 1) is the number of Gaussian HMM fits for the `hmm` detector and for `dimred: hmm`. Start `i` is seeded with `algo.random_state + i` and the fit with the highest `score()` is kept. An omitted `random_state` with `hmm_n_init` 1 stays unseeded, which is today's single fit. An omitted seed with more than one restart uses seeds `0, 1, …`.
+
+`algo.hdp_fix_transitions` (default false) applies to `sticky_hdp_hmm`. When false, EM updates the transition matrix (`params="stmc"`). When true, that matrix stays at the sticky prior drawn for the fit (`params="smc"`, the `t` update omitted). Start probabilities, means, and covariances are still updated.
 
 ```yaml
 # examples

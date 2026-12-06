@@ -64,6 +64,11 @@ def _sticky_transition(
     return trans
 
 
+def _em_params(fix_transitions: bool) -> str:
+    """hmmlearn update set. Omitting ``t`` leaves ``transmat_`` at the sticky prior."""
+    return "smc" if fix_transitions else "stmc"
+
+
 def _fit_truncated_hmm(
     X: np.ndarray,
     *,
@@ -74,6 +79,7 @@ def _fit_truncated_hmm(
     sticky_kappa: float,
     hdp_alpha: float,
     hdp_gamma: float,
+    fix_transitions: bool = False,
 ) -> hmm.GaussianHMM:
     """Fit one truncation. Each call redraws the sticky prior from ``random_state``."""
     rng = np.random.default_rng(random_state)
@@ -86,7 +92,7 @@ def _fit_truncated_hmm(
         covariance_type="full",
         min_covar=min_covar,
         init_params="mc",  # means + covars random; we supply sticky start/trans
-        params="stmc",
+        params=_em_params(fix_transitions),
         random_state=random_state,
     )
     model.startprob_ = startprob
@@ -115,6 +121,7 @@ def sticky_hdp_hmm_predict_regimes(
     hmm_n_iter: int = 100,
     min_state_frac: float = 0.02,
     random_state: int | None = 42,
+    hdp_fix_transitions: bool = False,
     **kwargs,
 ) -> AlgoResults:
     """Fit a truncated sticky HDP-HMM and return ordered regime labels.
@@ -132,6 +139,9 @@ def sticky_hdp_hmm_predict_regimes(
         Transition / top-level DP concentration approximations.
     min_state_frac :
         Drop states whose occupancy is below this fraction after fitting.
+    hdp_fix_transitions :
+        When true, EM does not update the transition matrix, so it stays at
+        the sticky prior drawn for this fit. Default false keeps today's EM.
 
     A non-positive-definite covariance raises ``min_covar`` tenfold and refits
     once, then halves ``hdp_max_states`` (down to 2) on each further failure.
@@ -161,6 +171,7 @@ def sticky_hdp_hmm_predict_regimes(
                 sticky_kappa=sticky_kappa,
                 hdp_alpha=hdp_alpha,
                 hdp_gamma=hdp_gamma,
+                fix_transitions=bool(hdp_fix_transitions),
             )
             break
         except (ValueError, np.linalg.LinAlgError) as exc:
@@ -228,17 +239,21 @@ def sticky_hdp_hmm_param_generator(params: dict):
                 for gamma in params["algo"].get("hdp_gamma", [1.0]):
                     for n_iter in params["algo"].get("hmm_n_iter", [100]):
                         for rs in common.algo_grid(params, "random_state", [42]):
-                            yield {
-                                "regime_detection_algorithm": "sticky_hdp_hmm",
-                                "hdp_max_states": k,
-                                "sticky_kappa": kappa,
-                                "hdp_alpha": alpha,
-                                "hdp_gamma": gamma,
-                                "hmm_n_iter": n_iter,
-                                "random_state": rs,
-                                # placate validators that expect regimes
-                                "regimes": k,
-                            }
+                            for fix in common.algo_grid(
+                                params, "hdp_fix_transitions", [False]
+                            ):
+                                yield {
+                                    "regime_detection_algorithm": "sticky_hdp_hmm",
+                                    "hdp_max_states": k,
+                                    "sticky_kappa": kappa,
+                                    "hdp_alpha": alpha,
+                                    "hdp_gamma": gamma,
+                                    "hmm_n_iter": n_iter,
+                                    "random_state": rs,
+                                    "hdp_fix_transitions": bool(fix),
+                                    # placate validators that expect regimes
+                                    "regimes": k,
+                                }
 
 
 def sticky_hdp_hmm_params_printout() -> dict:

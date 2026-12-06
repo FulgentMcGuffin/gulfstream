@@ -376,6 +376,18 @@ _ALGO: list[FieldSpec] = [
         "1 (the default when this is empty) is a single fit. Start i uses "
         "random_state + i. An omitted seed with one restart stays unseeded.",
     ),
+    _spec(
+        "algo.hdp_fix_transitions",
+        "Fix sticky transitions",
+        kind=FieldKind.BOOL,
+        sweep=True,
+        page=Page.DETECTION,
+        group="Method options",
+        depends_on="algo.regime_detection_algorithm",
+        depends_value="sticky_hdp_hmm",
+        help="Hold the sticky HDP-HMM transition matrix at the prior drawn "
+        "for this fit. Off (the default) lets EM update it.",
+    ),
     # --- method-specific signal-extraction parameters -----------------------
     _spec(
         "algo.dmd_stride",
