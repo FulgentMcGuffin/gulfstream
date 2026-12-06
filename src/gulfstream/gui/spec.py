@@ -25,6 +25,7 @@ from gulfstream.common.options import (
     FeatureMapApprox,
     ForecastMethod,
     MetricsMode,
+    PermutationScheme,
     PostProcessing,
     RankSelection,
     RecursiveMethod,
@@ -648,6 +649,28 @@ _TEST: list[FieldSpec] = [
         page=Page.DETECTION,
         group="Confirming a change",
         help="How many observations are drawn from each side for the test.",
+    ),
+    _spec(
+        "test.permutation.scheme",
+        "Permutation scheme",
+        kind=FieldKind.ENUM,
+        enum=PermutationScheme,
+        page=Page.DETECTION,
+        group="Confirming a change",
+        help="How the 'no change' reference is built. Independent rows (iid) is the "
+        "default. Block keeps neighbouring rows together, which is fairer when "
+        "the series is autocorrelated.",
+    ),
+    _spec(
+        "test.permutation.block_length",
+        "Block length",
+        kind=FieldKind.TEXT,
+        page=Page.DETECTION,
+        group="Confirming a change",
+        depends_on="test.permutation.scheme",
+        depends_value="block",
+        help="Length of each block when the scheme is block. Type auto to set it from "
+        "the lag-1 autocorrelation, or a positive integer.",
     ),
 ]
 

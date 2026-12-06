@@ -60,6 +60,23 @@ PARAM_FORMATTERS = {
 }
 
 
+def _permutation_setting(test: dict) -> dict:
+    """Copy ``test.permutation`` onto each combo.
+
+    Missing keys keep the ``PermutationConfig`` defaults (``iid``, ``"auto"``).
+    """
+    raw = test.get("permutation") or {}
+    if not isinstance(raw, dict):
+        raw = {}
+    scheme = raw.get("scheme", "iid")
+    block_length = raw.get("block_length", "auto")
+    if scheme is None or scheme == "":
+        scheme = "iid"
+    if block_length is None or block_length == "":
+        block_length = "auto"
+    return {"scheme": str(scheme), "block_length": block_length}
+
+
 def test_param_combos(params: dict) -> Iterator[dict]:
     """Yield single-combo test parameter dicts."""
     test = params["test"]
@@ -68,6 +85,7 @@ def test_param_combos(params: dict) -> Iterator[dict]:
     window_opts = test.get("window", [{}])
     sample_opts = test.get("sample_size", [{}])
     sig_opts = test.get("significance_level", [0.05])
+    permutation = _permutation_setting(test)
 
     for choice, lag, window, sample_size, sig in itertools.product(
         choices, lag_opts, window_opts, sample_opts, sig_opts
@@ -78,6 +96,7 @@ def test_param_combos(params: dict) -> Iterator[dict]:
             "window": window,
             "sample_size": sample_size,
             "significance_level": sig,
+            "permutation": permutation,
         }
 
 

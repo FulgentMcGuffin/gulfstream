@@ -663,6 +663,25 @@ test:
 Hotelling / CUSUM / KS-PCA automatically project to a few PCs when the feature
 map is high-dimensional relative to the window size (e.g. default RFF).
 
+### Permutation null (`test.permutation`)
+
+Accepted on `TestConfig` and copied onto every `test_param_combos` yield.
+The default reproduces today's i.i.d. row shuffle. The block scheme is stored
+for the permutation harness; that harness still shuffles rows independently
+until the block-permutation item is implemented.
+
+| Field | Default | Values |
+| ----- | ------- | ------ |
+| `scheme` | `iid` | `iid` (independent rows) or `block` (circular blocks) |
+| `block_length` | `auto` | positive integer, or `auto` (`ceil(1 / (1 - rho))`, clipped to `[1, n/4]`) |
+
+```yaml
+test:
+  permutation:
+    scheme: iid          # or block
+    block_length: auto   # or a positive integer, used when scheme is block
+```
+
 ### Window hyperparameters (`test.window`)
 
 

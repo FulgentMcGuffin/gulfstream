@@ -1,0 +1,161 @@
+# Implementation plan
+
+Comparison basis: there is no `specs/` folder. Requirements come from the technical manual `Gulfstream-Manual.pdf` (Chapter 18, "Behaviour notes and known gaps", items 1–26) checked against the code at HEAD `87eda9d`. Items marked *measured* were reproduced by running this repo's own functions on simulated data. The numbers quoted are the acceptance bar a fix must move, not targets to hit exactly.
+
+Ground rules for every item below:
+- Default behaviour may change only where the item says so. Otherwise add an opt-in setting whose default reproduces today's output, and record the setting in `README.md` and the relevant config model in `common/config.py`.
+- Every new config field needs a `FieldSpec` in `gui/spec.py`, or `tests/gui/test_spec_coverage.py` fails.
+- Tests must be fast and deterministic (fixed seeds, small `n`). Anything that spawns a subprocess or takes more than a few seconds gets `@pytest.mark.slow`.
+- Keep polars at the boundaries, pydantic for config, and `StrEnum` options in `common/options.py`.
+
+## Prioritised checklist
+
+## 1. Statistical validity of the breakpoint tests
+
+- [ ] Block permutation null for autocorrelated data (manual §8.6, item 20, *measured*)
+  - [x] Add `test.permutation` with `scheme: iid | block` (default `iid`) and `block_length: int | "auto"` to `TestConfig` and `test_param_combos` (`PermutationScheme` / `PermutationConfig` in `common/options.py` and `common/config.py`; `FieldSpec`s `test.permutation.scheme` and `test.permutation.block_length`; `_permutation_setting` copied by `test_param_combos`; `tests/detection/test_permutation_config.py` 9 passed; gate `uv run pytest -x -q -m "not slow"` 123 passed)
+  - [ ] Implement a circular block permutation in `stat_tests._permutation_test`: cut the pooled `[left; right]` rows into consecutive blocks of length `L`, shuffle whole blocks, and split at `n_left`. With `"auto"`, set `L = ceil(1 / (1 - rho))`, clipped to `[1, n/4]`, where `rho` is the lag-1 autocorrelation of the first pooled column
+  - [ ] Thread the scheme through `test_breakpoint` to every permutation-based test (`mmd_*`, `energy_distance`, `multivariate_cusum`)
+  - [ ] Test: on AR(1) series with no break (n = 2·(40 + lag) + 2, window 40, 150 seeds), the default `iid` MMD rejection rate at rho = 0.8 is above 0.30 (today about 0.46), and `scheme: block, block_length: auto` brings it to at most 0.12. At rho = 0 both schemes stay at or below 0.10
+  - [ ] Test: with `scheme: iid` the p-values are bit-identical to today's for a fixed input (regression guard)
+
+- [ ] Permutation count must allow the configured α (manual §8.3, item 2)
+  - [ ] Add `test.n_permutations` (default `None` = today's 50, or 100 for `mmd_perm`). When `None`, raise the count to `max(default, ceil(2 / alpha) - 1)` so that `1 / (N + 1) < alpha`
+  - [ ] Log a warning when an explicit `n_permutations` makes `1 / (N + 1) >= alpha`
+  - [ ] Test: with `significance_level = 0.01` and a strong 2σ mean shift (40 v 40), `mmd_no_ts` accepts (today it can never accept, because the p-value floor is 0.0196)
+  - [ ] Test: with α = 0.05 and no explicit count, the p-values equal today's for a fixed seed
+
+- [ ] Robustness perturbations must not include an unattainable α (item 2)
+  - [ ] In `metrics/robustness.py` and `metrics/uncertainty.py`, drop any `significance_level` perturbation value below `1 / (N + 1)` for the configured test and permutation count, and log it once
+  - [ ] Test: with a permutation test, 50 permutations and the default perturbations, the persistence of a clear break is 1.0 (today it is capped at 8/9 because the α = 0.01 run returns no breaks)
+
+- [ ] Selection-bias control across candidates (manual §8.6, item 21, *measured*)
+  - [ ] Add `test.multiple_testing: none | bh` (default `none`). With `bh`, collect `(candidate, p)` for every tested candidate inside `find_and_test_bkpts` and apply `metrics.evaluation.fdr_control_breakpoints` at `significance_level` before the final `valid` list is returned. Candidates removed by BH move to `invalid_bkpts`
+  - [ ] Test: on 40 pure-noise 600×4 series (seeds 1000–1039, `default_core.yaml`, depth 2), the share of runs with at least one break is reported (today 0.125). With `bh` it is no higher than with `none`, and a single clear 2σ break is still found
+  - [ ] Note in the README that BH does not remove the bias from testing the search's own best split. Sample splitting is a possible follow-up item (add it if BH proves insufficient)
+
+- [ ] Small test-level corrections
+  - [ ] `ks_pca`: Bonferroni-correct the reported p-value (`min(1, k * min_p)` over `k` components). Test: under the null (40 v 40, 3-D, 300 seeds) the rejection rate at 5 % is at most 0.07
+  - [ ] `mmd_ts`: either test on `mapped_df_diffs` (the first-difference map already built in `kernel_map._get_diffs_if_needed`) or stop building it. Pick the former. Pass the diff segment into `test_breakpoint` for `mmd_ts` only. Test: on a random walk whose increments change variance at the midpoint, `mmd_ts` rejects while `mmd_no_ts` result is unchanged from today
+  - [ ] Keep `mmd_no_ts` and `mmd_perm` outputs identical to today (regression test on a fixed input)
+
+## 2. Candidate search does what the config says
+
+- [ ] Honour `search_method` inside the recursion (manual §7.2, item 1)
+  - [ ] In `detection/algorithm.candidate_breakpoints`, stop routing `pelt`, `wbs`, `bocpd` and `mosum` to `rpt.Dynp` when `n_bkps == 1`. Run the named method and keep its strongest candidate (largest cost reduction for PELT and WBS, highest run-length-0 posterior for BOCPD, largest statistic for MOSUM)
+  - [ ] Keep the current Dynp behaviour reachable as `search_method: dynp` and make it the documented default in `default_core.yaml` so existing default results do not change. Change `pelt` in the shipped configs to `dynp` where the intent was the old behaviour
+  - [ ] Set `recursive_n_bkps` in `config/graph1/graph1_wbs_search.yaml` and `graph1_bocpd_search.yaml` (match the MOSUM/KCP configs: `[5]`)
+  - [ ] Test: on one fixed signal with two breaks, `pelt`, `wbs`, `bocpd` and `mosum` called through `candidate_breakpoints(..., n_bkps=1)` return at least two different candidate locations (today all four return the identical Dynp split)
+  - [ ] Test: `search_method: dynp` reproduces today's `pelt` output exactly
+
+- [ ] Search-cost bandwidth on the right scale (item 19)
+  - [ ] In `kernel_ruptures_generator` / `_resolve_ruptures_gamma`, compute the ruptures RBF γ on the mapped segment the search runs on, not on the reduced frame. When the feature map is not `raw`, default the cost kernel to `linear` (ℓ2 on φ) unless the user set `ruptures_kernel_params` explicitly
+  - [ ] Test: for an RFF-mapped signal, the γ passed to ruptures equals the median heuristic on that mapped signal
+
+## 3. Reproducibility
+
+- [ ] Seed the kernel feature maps (manual §6.5, item 17)
+  - [ ] Pass `random_state` into `map_data` / `_rff_data` / `_nystroem_data`. Take it from `algo.random_state` (first value). Use the unused `SEEDS` list for mappings `i > 0` (`SEEDS[i % len(SEEDS)] + algo.random_state`), or delete `SEEDS`
+  - [ ] Make sure the workflow seed broadcast (`workflow/bundle.py`) reaches it
+  - [ ] Test: two `run_single_segmentation` calls on the same non-synthetic frame, with `np.random` deliberately re-seeded differently in between, return identical breakpoints and identical mapped arrays
+
+- [ ] Seed the Gaussian HMM and fit several starts (manual §11.3, item 23, *measured*)
+  - [ ] In `detectors/hmm.py` and `dimred/model_based/hmm.py`, pass `random_state` and add `hmm_n_init` (default 1, to preserve today's single fit). Fit `n_init` models with seeds `random_state + i` and keep the highest `score()`
+  - [ ] Test: on the A→B→A→C fixture from manual Figure 11.1 (seed 41, σ 0.8, 700 rows), `hmm_n_init: 5` returns exactly 3 breaks for 10 different base seeds (today 4 of 12 unseeded starts give 311–549 breaks)
+
+- [ ] `num_mappings > 1` is currently ignored (item 18)
+  - [ ] In `find_and_test_bkpts`, use all `mapped_dfs`: average the search cost across mappings by concatenating them column-wise for the search, and test on the first mapping (document this). Or remove `num_mappings` from the config and the grid. Pick one and record it in the README
+  - [ ] Test: with `num_mappings: [3]`, the search signal width is `3 * num_features`, or the field is rejected by `coerce_params`
+
+## 4. Classical detectors
+
+- [ ] Sticky HDP-HMM must not crash at its default truncation (manual §11.5, item 22, *measured*)
+  - [ ] Wrap the fit in `sticky_hdp_hmm_predict_regimes`. On a non-positive-definite covariance error, raise `min_covar` tenfold and retry, then halve `hdp_max_states` and retry, down to 2 states. Record retries in the result params
+  - [ ] Hold the transition matrix fixed at the sticky prior during EM when a new flag `hdp_fix_transitions: true` is set (default false keeps today's behaviour)
+  - [ ] Test: on the Figure 11.1 fixture, 10 seeds with `hdp_max_states=8` all return a result (today 7 of 10 raise)
+
+- [ ] `ms_var` cannot see dynamics (manual §11.8, item 24, *measured*)
+  - [ ] Replace the diagonal stacked-lag HMM with a Markov-switching VAR(1) likelihood on the reduced PCs: emission `y_t | y_{t-1}, s_t ~ N(c_s + A_s y_{t-1}, Σ_s)`, fitted by EM with a Hamilton filter and Kim smoother. Keep the current implementation reachable as `ms_var_method: stacked_hmm`
+  - [ ] Test: on the oscillation→drift series (rotation ρ 0.95/θ 0.35 → ρ 0.97/θ 0.04, break at 300, 600 rows, seed 6), at least 80 % of days are labelled on the correct side of the break (today 52 %)
+
+- [ ] Volatility thresholds must not assume equal regime sizes (manual §11.6, item 25, *measured*)
+  - [ ] Add `vol_labeling: quantile | hmm` (default `quantile`) to `garch` and `stochastic_vol`. With `hmm`, fit a `K`-state Gaussian HMM on `log σ̂_t` and use its Viterbi path before dwell smoothing
+  - [ ] Test: on the calm→stressed→calm fixture (900 rows, vol ×3 on days 300–599, seed 43), `vol_labeling: hmm` returns breaks within 20 days of 300 and 600 and no others (today's `quantile` output: 24, 46, 255, 291, 309, 671, 709, 723)
+
+- [ ] Keep recurring-state identity from hard-label detectors (item 10)
+  - [ ] Carry the detector's own state labels through `convert_results` / `algo_results_to_segment` into a new optional `SegmentResults.state_labels`, and leave `labels` as contiguous run ids
+  - [ ] Test: the HMM on the Figure 11.1 fixture gives both A periods the same `state_labels` value
+
+## 5. Dimensionality reduction and kernel maps
+
+- [ ] DMD breakpoints must map back to original rows (manual §5.5, item 3)
+  - [ ] In `time_index.convert_results`, when `algo.dimred == "dmd"`, map every breakpoint with `convert_dimred_index_to_original_index` before clamping and building labels
+  - [ ] Test: a VAR(1) whose dynamics change at row 300 (600 rows, `dmd_rolling_window` 40, `dmd_stride` 4) yields a final break within 25 rows of 300 (today the break index is in window units, roughly `(300 − 20) / 4 ≈ 70`)
+
+- [ ] Nelson–Siegel λ units (manual §5.6, item 5)
+  - [ ] Change the default `ns_lambda` to 0.7308 (per year) in `_nelson_siegel_dimred` and `config/graph1/graph1_nelson_siegel_dimred.yaml`. Document that maturities are parsed in years and that 0.0609 is the per-month Diebold–Li value
+  - [ ] Test: on a simulated 10-tenor curve whose slope steps at day 600 (manual Figure 5.6 setup), the default λ fit gives `corr(β0, β1)` above −0.9 (with 0.0609 it is −0.993), and the curvature loading peaks between 1.5 and 4 years
+
+- [ ] ESS window must see the data (manual §9.1, item 4)
+  - [ ] In `hyperparams._select_hyperparameters`, pass `df` (the PCA frame if available, else the dimred frame) into `select_window`
+  - [ ] Test: with `window: {method: ess, ess_fraction: 0.25, min_window: 10, max_window: 200}` on an AR(1) with rho 0.5 and n 1000, the selected window is 42 ± 3 (today it is always 40)
+
+## 6. Post-processing, uncertainty, evaluation
+
+- [ ] Post-processing options that silently pass through (item 9)
+  - [ ] Implement `include_last_regime: false` (drop the last breakpoint if the final regime is shorter than `min_regime_length`), or remove the field
+  - [ ] Either implement `entropy` and `neighbor_comparison`, or reject them in `coerce_params` with a clear message. Pick rejection unless a spec exists
+  - [ ] Test: a config with an unsupported post-processing method fails validation; `include_last_regime: false` drops a 10-row final regime with `min_regime_length: 20`
+
+- [ ] Block bootstrap that preserves positions (manual §14.4, item 6)
+  - [ ] In `metrics/uncertainty._block_bootstrap`, add `bootstrap_scheme: circular | within_regime` (default `within_regime`; this changes `bkpt_ci` output and is intended). `within_regime` resamples blocks only inside each baseline regime and keeps the regimes in order
+  - [ ] Test: on a series with one clear break at 300, every bootstrap replicate under `within_regime` has its break within ±10 of 300, and the resulting 90 % band has width at most 20
+
+- [ ] Covering metric (manual §14.5, item 7)
+  - [ ] Change `covering_metric` to intersection over union, `|S ∩ S'| / |S ∪ S'|`. Keep the old one as `containment_metric` for anyone relying on it
+  - [ ] Test: true breaks `[100, 200]`, prediction `[]`, n 300 → covering < 1 (today 1.0). Prediction equal to truth → 1.0
+
+- [ ] Regime z-score mixture covariance (item 14)
+  - [ ] Add the between-regime term `Σ_j w_j (μ_j − μ̄)(μ_j − μ̄)ᵀ` in `mixture_z_vectors`
+  - [ ] Test: for two regimes with identical covariance and means ±2, the mixture covariance's first diagonal entry is 1 + 4 (not 1)
+
+- [ ] LASSO breakpoint candidates (item 13)
+  - [ ] In `bkpt_selection.lasso_breakpoint_candidates`, order candidates by the step at which they first enter the LARS path, drop the all-ones column (index `n − 1`), and then take the first `k_max`
+  - [ ] Test: on a 200-point step signal with two steps at 60 and 140, the first two candidates are within ±3 of 60 and 140
+
+- [ ] `bkpt_selection` reaches only the classical backend (README known gap)
+  - [ ] Thread `algo.regimes` into the kernel_ruptures path as an upper bound on accepted breaks (`regimes − 1`): stop the recursion once that many breaks are accepted, taking candidates in order of p-value then statistic
+  - [ ] Test: with `bkpt_selection.enabled` learning 2 regimes, a kernel_ruptures run on a 4-break series returns at most 1 break
+
+## 7. Graph 2
+
+- [ ] Seed breakpoints keep their statistics (item 26)
+  - [ ] Let `seed_regimes_from_results` add optional `Stat` / `P Value` columns, and let `regimes_df_to_bkpts` read them into `bkpt_stats`. Fall back to `DEFAULT_STATS` only when absent
+  - [ ] Test: `refine_regimes(df, cfg, seed=graph1_result)` returns the seed break with its Graph 1 p-value (manual §12.2 example: break 400, p 0.0196)
+
+- [ ] Noise-relative threshold default (manual §12.5, item 26)
+  - [ ] Add `retrain.threshold_mode: absolute | relative` (default `absolute` keeps today's behaviour). With `relative`, compare `max S` against `threshold × median(S)`. Ship `config/graph2/full_graph2.yaml` with `relative` and 1.25, and keep a commented absolute example
+  - [ ] Test: on the manual §12.2 fixture (20 features, hidden shift in f0–f1 on days 200–399, seed 5), `relative, 1.25` performs exactly one iteration and returns `[200, 400]`. On pure noise it performs zero iterations
+
+- [ ] `mmd_split` estimator default (item 26)
+  - [ ] Default `retrain.score.mmd_estimator` to `biased`
+  - [ ] Test: on the manual Figure 12.2 regime, `mmd_split` with the default ranks the mean-step and volatility-change features above the i.i.d. feature
+
+- [ ] Hierarchy levels of breaks found in a slice (manual §12.6)
+  - [ ] In `trees.attach_retrain_tree`, store `parent_level + local_level` instead of the local level, where `parent_level` is the larger level of the slice's two bounding breaks (0 at the series ends)
+  - [ ] Test: refining inside a regime bounded by a level-1 break records the new break as level 2
+
+## 8. API and documentation
+
+- [ ] `detect_regimes` result and the grid (item 15)
+  - [ ] Return the grid-enriched result (with `regime_zscores` / `forecast` when enabled) when the grid has exactly one combination, so `detect_regimes` and `refine_regimes` carry the same opt-in fields
+  - [ ] Test: with `zscore.enabled`, `detect_regimes` on a single-combination config returns a result whose `regime_zscores` is set
+
+- [ ] Documentation drift (item 16)
+  - [ ] Replace the root `CLAUDE.md` template placeholders with this project's name, one-line description, non-negotiables, and the commands listed in `AGENTS.md`
+  - [ ] Update `.mex/context/architecture.md`: `bkpt_selection`, `regime_zscores` and `forecast` are wired into both graphs (not "standalone")
+  - [ ] README: state that the default `pelt` recursion was a single-split Dynp until the search fix, document every new config field added above, and add a "Statistical caveats" section (autocorrelation, selection bias, permutation floor) pointing to the manual
+
+- [ ] Transition matrices are similarity heuristics (manual §15.5)
+  - [ ] Rename the gallery titles to "Distance-similarity matrix" and "Tree leaf-mass matrix", and add an empirical transition matrix computed from `state_labels` (from section 4) when a classical backend is used
+  - [ ] Test: for the Figure 11.1 HMM labels, the empirical matrix rows sum to 1 and the A→B entry is non-zero

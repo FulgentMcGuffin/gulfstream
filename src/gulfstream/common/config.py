@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -24,6 +24,7 @@ from gulfstream.common.options import (
     GammaMethod,
     HyperparamMethod,
     MetricsMode,
+    PermutationScheme,
     PostProcessing,
     RankSelection,
     RecursiveMethod,
@@ -184,6 +185,51 @@ class AlgoConfig(BaseModel):
         return self
 
 
+class PermutationConfig(BaseModel):
+    """Permutation null for breakpoint tests (``test.permutation``).
+
+    ``scheme: iid`` is the historical row shuffle. ``block`` requests a circular
+    block permutation; ``block_length`` is a positive integer or ``"auto"``.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    scheme: PermutationScheme = PermutationScheme.IID
+    block_length: int | Literal["auto"] = "auto"
+
+    @field_validator("scheme", mode="before")
+    @classmethod
+    def normalise_scheme(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            return v.strip().lower()
+        return v
+
+    @field_validator("block_length", mode="before")
+    @classmethod
+    def normalise_block_length(cls, v: Any) -> Any:
+        if v is None or v == "":
+            return "auto"
+        if isinstance(v, str):
+            text = v.strip().lower()
+            if text == "auto":
+                return "auto"
+            if text.isdigit():
+                return int(text)
+            return v
+        if isinstance(v, bool):
+            raise ValueError("block_length must be a positive integer or 'auto'")
+        if isinstance(v, float) and v.is_integer():
+            return int(v)
+        return v
+
+    @field_validator("block_length")
+    @classmethod
+    def block_length_is_auto_or_positive(cls, v: int | str) -> int | str:
+        if v == "auto" or (isinstance(v, int) and not isinstance(v, bool) and v >= 1):
+            return v
+        raise ValueError("block_length must be a positive integer or 'auto'")
+
+
 class TestConfig(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -192,6 +238,7 @@ class TestConfig(BaseModel):
     window: list[dict[str, Any]] = Field(default_factory=list)
     sample_size: list[dict[str, Any]] = Field(default_factory=list)
     significance_level: list[float] = Field(default_factory=lambda: [0.05])
+    permutation: PermutationConfig = Field(default_factory=PermutationConfig)
 
     @field_validator("choice", "significance_level", mode="before")
     @classmethod

@@ -46,6 +46,13 @@ class RankSelection(StrEnum):
     USER_SPECIFIED = "user_specified"
 
 
+class PermutationScheme(StrEnum):
+    """Null used by permutation breakpoint tests (``test.permutation.scheme``)."""
+
+    IID = "iid"
+    BLOCK = "block"
+
+
 class StatTest(StrEnum):
     """Breakpoint validation tests (``test.choice``)."""
 
