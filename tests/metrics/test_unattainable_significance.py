@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
+import numpy as np
 import polars as pl
 import pytest
 
 from gulfstream.common.results import SegmentResults
 from gulfstream.metrics import robustness, uncertainty
+from gulfstream.pipelines.single_pass import run_single_segmentation
 
 
 @pytest.fixture(autouse=True)
@@ -110,6 +113,58 @@ def test_evaluate_robustness_skips_unattainable_alpha() -> None:
     ):
         robustness.evaluate_robustness(df, params, baseline)
     assert seen == [0.05, 0.1]
+
+
+def test_clear_break_persistence_is_one_with_fifty_permutations() -> None:
+    """A clear break stays at persistence 1.0 under the default perturbations.
+
+    Explicit ``n_permutations=50`` cannot reject at α = 0.01 (floor 1/51).
+    That level is one of the nine default perturbation runs, so leaving it in
+    caps persistence at 8/9. Depth 1 keeps a single accepted break: a deeper
+    search also accepts a noise split, and ``min_regime_length=40`` then
+    drops the true break. Raw dimred and a raw feature map avoid the unseeded
+    random Fourier map.
+    """
+    n = 120
+    bkpt = 60
+    rng = np.random.default_rng(0)
+    values = rng.normal(size=n)
+    values[bkpt:] += 2.0
+    start = datetime(2020, 1, 1)
+    df = pl.DataFrame(
+        {
+            "date": [start + timedelta(days=i) for i in range(n)],
+            "f0": values,
+        }
+    )
+    params = {
+        "algo": {
+            "dimred": ["raw"],
+            "depth": [1],
+            "search_method": ["pelt"],
+            "detection_backend": ["kernel_ruptures"],
+            "feature_map_approx_method": ["raw"],
+            "ruptures_kernel_params": [{"kernel": "rbf", "gamma_method": "median"}],
+            "post_processing_method": ["majority_voting"],
+            "min_regime_length": [20],
+            "include_last_regime": [True],
+        },
+        "test": {
+            "choice": ["mmd_no_ts"],
+            "lag": [{"method": "user_specified", "lag": 0}],
+            "window": [{"method": "user_specified", "window": 20}],
+            "sample_size": [{"method": "user_specified", "num_samples": 20}],
+            "significance_level": [0.05],
+            "n_permutations": 50,
+        },
+        "metrics": {"mode": "off", "plot": False},
+        "log": {"level": "WARNING"},
+        "robustness": {"enabled": True},
+    }
+    baseline = run_single_segmentation(df, params)
+    annotated = robustness.evaluate_robustness(df, params, baseline)
+    assert baseline.bkpts == [bkpt]
+    assert annotated.persistence == {bkpt: 1.0}
 
 
 def test_uncertainty_samples_skip_unattainable_alpha() -> None:
