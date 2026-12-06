@@ -3,8 +3,9 @@
 Registered tests (``test.choice``):
 
 - ``mmd_no_ts`` / ``mmd_ts`` / ``mmd_perm`` — biased squared MMD with an RBF
-  kernel and a permutation p-value (``mmd_perm`` uses more permutations;
-  ``mmd_ts`` additionally prepares first-difference maps upstream).
+  kernel and a permutation p-value (``mmd_perm`` uses more permutations).
+  ``mmd_ts`` tests ``mapped_df_diff`` when that segment is passed, and the
+  level series otherwise.
 - ``mmd_unbiased`` — unbiased MMD² estimator (U-statistic), permutation p-value.
 - ``mmd_linear`` — Gretton linear-time MMD² (O(n) pairs), permutation p-value.
 - ``energy_distance`` — Székely–Rizzo energy distance, permutation p-value.
@@ -699,8 +700,14 @@ def test_breakpoint(
     test_params: dict,
     *,
     mapped_df: pl.DataFrame | None = None,
+    mapped_df_diff: pl.DataFrame | None = None,
 ) -> tuple[float, float, bool]:
-    """Test a candidate breakpoint using the configured statistical test."""
+    """Test a candidate breakpoint using the configured statistical test.
+
+    ``mmd_ts`` uses ``mapped_df_diff`` (the first-difference map, in the same
+    row coordinates as ``bkpt``) when it is provided. Every other choice, and
+    ``mmd_ts`` without that frame, keeps testing the level series.
+    """
     choice = test_params["choice"]
     lag = int(test_params.get("lag", {}).get("lag", 0) or 0)
     window = int(test_params.get("window", {}).get("window", 40) or 40)
@@ -714,6 +721,8 @@ def test_breakpoint(
     )
 
     series = mapped_df if mapped_df is not None else df
+    if choice == StatTest.MMD_TS and mapped_df_diff is not None:
+        series = mapped_df_diff
     left_end = bkpt - lag
     right_start = bkpt + lag
     left_start = max(0, left_end - window)

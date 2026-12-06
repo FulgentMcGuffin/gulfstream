@@ -10,7 +10,7 @@ import ruptures as rpt
 
 from gulfstream.common import frames
 from gulfstream.common import utils
-from gulfstream.common.options import SearchMethod
+from gulfstream.common.options import SearchMethod, StatTest
 from gulfstream.common.results import SegmentResults
 from gulfstream.detection import hyperparams as hyperparameter_selection
 from gulfstream.detection import stat_tests as bkpt_stat_tests
@@ -210,6 +210,12 @@ def find_and_test_bkpts(
     n = min(df.height, mapped.height)
     df = frames.slice_rows(df, 0, n)
     mapped = frames.slice_rows(mapped, 0, n)
+    # ``mmd_ts`` is the only test that reads the first-difference map. The
+    # frame is one row shorter (the leading null difference is dropped) and
+    # shares the level frame's row coordinates.
+    diff_source = None
+    if case_params["test"].get("choice") == StatTest.MMD_TS and mapped_df_diffs:
+        diff_source = mapped_df_diffs[0]
 
     valid: list[int] = []
     invalid: list[int] = []
@@ -281,11 +287,16 @@ def find_and_test_bkpts(
                 logger.exception("Hyperparameter selection failed at %s; using defaults", date)
 
             try:
+                call_kwargs: dict = {"mapped_df": segment}
+                if diff_source is not None:
+                    diff_segment = frames.slice_rows(diff_source, start, end)
+                    if diff_segment.height:
+                        call_kwargs["mapped_df_diff"] = diff_segment
                 stat, pval, accept = bkpt_stat_tests.test_breakpoint(
                     frames.slice_rows(df, start, end),
                     bkpt - start,
                     test_params,
-                    mapped_df=segment,
+                    **call_kwargs,
                 )
             except Exception:
                 logger.exception("Stat test failed at %s", date)

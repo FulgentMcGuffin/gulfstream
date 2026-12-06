@@ -645,7 +645,7 @@ Configs: `config/graph1/graph1_wbs_search.yaml`, `config/graph1/graph1_bocpd_sea
 | Test                 | YAML value           | Notes                                                |
 | -------------------- | -------------------- | ---------------------------------------------------- |
 | MMD (no time series) | `mmd_no_ts`          | Default                                              |
-| MMD (time series)    | `mmd_ts`             | Accounts for temporal structure                      |
+| MMD (time series)    | `mmd_ts`             | Tests the first-difference feature map (`mapped_df_diffs`); other choices stay on the level series |
 | MMD (permutation)    | `mmd_perm`           | Permutation-based p-value                            |
 | Unbiased MMD         | `mmd_unbiased`       | U-statistic MMD estimator                            |
 | Linear-time MMD      | `mmd_linear`         | Gretton O(n) paired MMD²                             |
