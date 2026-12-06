@@ -132,6 +132,40 @@ def test_hmm_viterbi_is_dwell_smoothed(monkeypatch: pytest.MonkeyPatch) -> None:
     assert sv.bkpts == []
 
 
+def _calm_stressed_calm(n: int = 900, seed: int = 43) -> np.ndarray:
+    """Price levels whose increments have volatility ×3 on rows 300:600."""
+    rng = np.random.default_rng(seed)
+    scale = np.ones(n)
+    scale[300:600] *= 3.0
+    return np.cumsum(rng.normal(size=n) * scale)
+
+
+def _assert_stress_edges(bkpts: list[int]) -> None:
+    """Exactly two breaks, one within 20 rows of 300 and one of 600."""
+    assert len(bkpts) == 2
+    assert abs(bkpts[0] - 300) <= 20
+    assert abs(bkpts[1] - 600) <= 20
+
+
+@pytest.mark.slow
+def test_hmm_breaks_track_the_calm_stressed_calm_edges() -> None:
+    """Two-state HMM labeling recovers the unequal calm/stress/calm blocks.
+
+    Quantile cuts assume equal regime sizes, so they chatter. The plan's
+    quoted quantile list is not what this series returns under the current
+    dwell smoother.
+    """
+    series = _calm_stressed_calm()
+    garch = garch_predict_regimes(
+        series, regimes=2, random_state=43, vol_labeling="hmm"
+    )
+    stochastic = stochastic_vol_predict_regimes(
+        series, regimes=2, random_state=43, vol_labeling="hmm", sv_window=20
+    )
+    _assert_stress_edges(list(garch.bkpts))
+    _assert_stress_edges(list(stochastic.bkpts))
+
+
 def test_field_shows_for_garch_and_stochastic_vol() -> None:
     spec = next(item for item in ALL_SPECS if item.path == "algo.vol_labeling")
     assert _dependency_satisfied(spec, ["garch"])
