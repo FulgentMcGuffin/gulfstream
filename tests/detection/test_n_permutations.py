@@ -70,6 +70,61 @@ def test_non_permutation_tests_do_not_warn(
     assert caplog.records == []
 
 
+# Null statistics >= observed under the historical Generator(0) row shuffle
+# on the seed-0, n=80, +0.3 shift fixture. p = (count + 1) / (N + 1).
+# Same lock as tests/detection/test_iid_permutation_regression.py.
+_HISTORICAL_NULL_GE: dict[str, tuple[int, int]] = {
+    "mmd_no_ts": (6, 50),
+    "mmd_ts": (6, 50),
+    "mmd_perm": (7, 100),
+    "mmd_unbiased": (6, 50),
+    "mmd_linear": (6, 50),
+    "energy_distance": (7, 50),
+    "multivariate_cusum": (0, 50),
+}
+_FIXED_BKPT = 40
+_FIXED_WINDOW = 20
+
+
+def _fixed_seed_frame() -> pl.DataFrame:
+    """80-row Gaussian series, seed 0, mean shift +0.3 on ``f0`` from row 40."""
+    rng = np.random.default_rng(0)
+    n = 80
+    f0 = rng.normal(size=n)
+    f0[40:] += 0.3
+    start = datetime(2020, 1, 1)
+    return pl.DataFrame(
+        {
+            "date": [start + timedelta(days=i) for i in range(n)],
+            "f0": f0,
+            "f1": rng.normal(size=n),
+        }
+    )
+
+
+@pytest.mark.parametrize("choice", list(_HISTORICAL_NULL_GE))
+def test_alpha_0_05_unset_count_pvalues_match_historical(choice: str) -> None:
+    """α = 0.05 with no explicit count keeps today's permutation p-values.
+
+    ``ceil(2 / 0.05) - 1 = 39`` is below the historical 50 (100 for
+    ``mmd_perm``), so an omitted ``n_permutations`` must not change N or
+    the p-value on the fixed seed.
+    """
+    count, n_perm = _HISTORICAL_NULL_GE[choice]
+    params = {
+        "choice": choice,
+        "lag": {"lag": 0},
+        "window": {"window": _FIXED_WINDOW},
+        "significance_level": 0.05,
+    }
+    assert "n_permutations" not in params
+    assert resolve_n(choice, 0.05, None) == n_perm
+    _stat, p_value, _accepted = run_breakpoint_test(
+        _fixed_seed_frame(), _FIXED_BKPT, params
+    )
+    assert p_value == (count + 1) / (n_perm + 1)
+
+
 def test_mmd_no_ts_accepts_two_sigma_shift_at_alpha_0_01() -> None:
     """A 2σ shift on 40 v 40 is significant at α = 0.01 when the count is unset.
 
