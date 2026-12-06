@@ -24,6 +24,7 @@ from gulfstream.common.options import (
     GammaMethod,
     HyperparamMethod,
     MetricsMode,
+    MultipleTesting,
     PermutationScheme,
     PostProcessing,
     RankSelection,
@@ -244,11 +245,23 @@ class TestConfig(BaseModel):
         description="Permutation count. None keeps 50 (100 for mmd_perm), raised "
         "so 1 / (N + 1) is below the significance level.",
     )
+    multiple_testing: MultipleTesting = Field(
+        default=MultipleTesting.NONE,
+        description="Cross-candidate correction. none keeps each test's own "
+        "decision. bh applies Benjamini–Hochberg to every tested candidate.",
+    )
 
     @field_validator("choice", "significance_level", mode="before")
     @classmethod
     def coerce_list(cls, v: Any) -> list:
         return _as_list(v)
+
+    @field_validator("multiple_testing", mode="before")
+    @classmethod
+    def normalise_multiple_testing(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            return v.strip().lower()
+        return v
 
     @field_validator("n_permutations", mode="before")
     @classmethod

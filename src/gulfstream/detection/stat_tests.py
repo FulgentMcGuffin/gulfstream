@@ -70,6 +70,14 @@ PARAM_FORMATTERS = {
 }
 
 
+def _multiple_testing_mode(test: dict) -> str:
+    """``test.multiple_testing`` as ``none`` or ``bh``. Missing means ``none``."""
+    raw = test.get("multiple_testing", "none")
+    if raw is None or raw == "":
+        return "none"
+    return str(raw).strip().lower()
+
+
 def _permutation_setting(test: dict) -> dict:
     """Copy ``test.permutation`` onto each combo.
 
@@ -97,6 +105,7 @@ def test_param_combos(params: dict) -> Iterator[dict]:
     sig_opts = test.get("significance_level", [0.05])
     permutation = _permutation_setting(test)
     n_permutations = _configured_n_permutations(test)
+    multiple_testing = _multiple_testing_mode(test)
 
     for choice, lag, window, sample_size, sig in itertools.product(
         choices, lag_opts, window_opts, sample_opts, sig_opts
@@ -109,6 +118,7 @@ def test_param_combos(params: dict) -> Iterator[dict]:
             "significance_level": sig,
             "permutation": permutation,
             "n_permutations": n_permutations,
+            "multiple_testing": multiple_testing,
         }
 
 

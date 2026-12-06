@@ -53,6 +53,13 @@ class PermutationScheme(StrEnum):
     BLOCK = "block"
 
 
+class MultipleTesting(StrEnum):
+    """Cross-candidate p-value correction (``test.multiple_testing``)."""
+
+    NONE = "none"
+    BH = "bh"
+
+
 class StatTest(StrEnum):
     """Breakpoint validation tests (``test.choice``)."""
 

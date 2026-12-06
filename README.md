@@ -696,6 +696,26 @@ test:
     block_length: auto   # or a positive integer, used when scheme is block
 ```
 
+### Multiple testing (`test.multiple_testing`)
+
+Accepted on `TestConfig` and copied onto every `test_param_combos` yield.
+The default `none` keeps each candidate's own accept/reject decision.
+`bh` collects every tested candidate and its p-value inside
+`find_and_test_bkpts`, then applies `fdr_control_breakpoints` at
+`significance_level` before the final breakpoint list is returned. Candidates
+Benjamini–Hochberg rejects are recorded in `invalid_bkpts`. The search still
+follows the single best split in each segment; the correction only filters
+the returned lists.
+
+| Field | Default | Values |
+| ----- | ------- | ------ |
+| `multiple_testing` | `none` | `none` or `bh` |
+
+```yaml
+test:
+  multiple_testing: none   # or bh
+```
+
 ### Window hyperparameters (`test.window`)
 
 

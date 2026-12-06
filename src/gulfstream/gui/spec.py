@@ -25,6 +25,7 @@ from gulfstream.common.options import (
     FeatureMapApprox,
     ForecastMethod,
     MetricsMode,
+    MultipleTesting,
     PermutationScheme,
     PostProcessing,
     RankSelection,
@@ -671,6 +672,17 @@ _TEST: list[FieldSpec] = [
         help="How many reshuffles build the 'no change' reference. Leave empty to use "
         "50 (100 for the permutation MMD test), raised automatically when a "
         "stricter significance level would otherwise be unreachable.",
+    ),
+    _spec(
+        "test.multiple_testing",
+        "Multiple testing",
+        kind=FieldKind.ENUM,
+        enum=MultipleTesting,
+        page=Page.DETECTION,
+        group="Confirming a change",
+        help="How p-values are judged across candidate changes. None keeps each "
+        "test's own decision. Benjamini–Hochberg drops candidates that do not "
+        "survive a false-discovery correction, and records them as rejected.",
     ),
     _spec(
         "test.permutation.block_length",

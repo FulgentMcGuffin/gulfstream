@@ -14,6 +14,7 @@ from gulfstream.common.options import SearchMethod
 from gulfstream.common.results import SegmentResults
 from gulfstream.detection import hyperparams as hyperparameter_selection
 from gulfstream.detection import stat_tests as bkpt_stat_tests
+from gulfstream.metrics.evaluation import fdr_control_breakpoints
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +153,41 @@ def candidate_breakpoints(
     return [int(b) for b in bkpts if 0 < int(b) < n - 1]
 
 
+def _significance_level(test: dict) -> float:
+    """Scalar alpha from a combo dict, or the first entry of a list."""
+    raw = test.get("significance_level", 0.05)
+    if isinstance(raw, (list, tuple)):
+        raw = raw[0] if raw else 0.05
+    if raw is None:
+        return 0.05
+    return float(raw)
+
+
+def _apply_bh(
+    valid: list[int],
+    invalid: list[int],
+    tested: dict[int, float],
+    test: dict,
+) -> tuple[list[int], list[int]]:
+    """Drop accepted breakpoints that fail Benjamini–Hochberg.
+
+    The family is every tested candidate. Rejected indices are appended to
+    ``invalid``. Accepted indices that survive stay in ``valid``; the search
+    does not promote a candidate it did not already select.
+    """
+    if not tested:
+        return valid, invalid
+    ordered = sorted(tested)
+    decision = fdr_control_breakpoints(
+        ordered,
+        [tested[index] for index in ordered],
+        alpha=_significance_level(test),
+    )
+    rejected = set(decision["rejected"])
+    kept_valid = [index for index in valid if index not in rejected]
+    return kept_valid, [*invalid, *rejected]
+
+
 def find_and_test_bkpts(
     df: pl.DataFrame,
     mapped_dfs: list[pl.DataFrame],
@@ -179,6 +215,7 @@ def find_and_test_bkpts(
     invalid: list[int] = []
     stats: dict[int, tuple] = {}
     hierarchy: dict[int, int] = {}
+    tested: dict[int, float] = {}
 
     max_candidates = 40
     recursive_n_bkps = case_params.get("algo", {}).get("recursive_n_bkps")
@@ -245,10 +282,12 @@ def find_and_test_bkpts(
                 logger.exception("Stat test failed at %s", date)
                 invalid.append(bkpt)
                 stats[bkpt] = (0.0, 1.0)
+                tested[bkpt] = 1.0
                 hierarchy[bkpt] = level
                 continue
 
             stats[bkpt] = (stat, pval)
+            tested[bkpt] = float(pval)
             hierarchy[bkpt] = level
             if accept and (pval < best_pval or (pval == best_pval and stat > best_stat)):
                 best_pval = pval
@@ -263,6 +302,8 @@ def find_and_test_bkpts(
             recurse(best_bkpt, end, level + 1)
 
     recurse(0, n, 1)
+    if bkpt_stat_tests._multiple_testing_mode(case_params["test"]) == "bh":
+        valid, invalid = _apply_bh(valid, invalid, tested, case_params["test"])
     valid = sorted(set(valid))
     invalid = sorted(set(invalid) - set(valid))
     labels = utils.convert_bkpts_to_labels(valid, n)
