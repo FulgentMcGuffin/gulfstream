@@ -662,6 +662,17 @@ _TEST: list[FieldSpec] = [
         "the series is autocorrelated.",
     ),
     _spec(
+        "test.n_permutations",
+        "Permutation count",
+        kind=FieldKind.INT,
+        page=Page.DETECTION,
+        group="Confirming a change",
+        minimum=1,
+        help="How many reshuffles build the 'no change' reference. Leave empty to use "
+        "50 (100 for the permutation MMD test), raised automatically when a "
+        "stricter significance level would otherwise be unreachable.",
+    ),
+    _spec(
         "test.permutation.block_length",
         "Block length",
         kind=FieldKind.TEXT,

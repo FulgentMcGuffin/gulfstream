@@ -679,6 +679,11 @@ setting. The default `iid` scheme keeps the historical row shuffle.
 | `scheme` | `iid` | `iid` (independent rows) or `block` (circular blocks) |
 | `block_length` | `auto` | positive integer, or `auto` (`ceil((1 + rho) / (1 - rho))`, the AR(1) integrated autocorrelation time, clipped to `[1, n/4]`) |
 
+`test.n_permutations` (default `null`) is the reshuffle count. `null` means 50,
+or 100 for `mmd_perm`, raised to `max(default, ceil(2 / alpha) - 1)` so
+`1 / (N + 1)` is strictly below `significance_level`. An explicit integer is
+used as given. Hotelling T² and KS-PCA do not use it.
+
 ```yaml
 test:
   permutation:

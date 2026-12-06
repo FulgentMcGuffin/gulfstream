@@ -87,6 +87,7 @@ def test_param_combos(params: dict) -> Iterator[dict]:
     sample_opts = test.get("sample_size", [{}])
     sig_opts = test.get("significance_level", [0.05])
     permutation = _permutation_setting(test)
+    n_permutations = _configured_n_permutations(test)
 
     for choice, lag, window, sample_size, sig in itertools.product(
         choices, lag_opts, window_opts, sample_opts, sig_opts
@@ -98,6 +99,7 @@ def test_param_combos(params: dict) -> Iterator[dict]:
             "sample_size": sample_size,
             "significance_level": sig,
             "permutation": permutation,
+            "n_permutations": n_permutations,
         }
 
 
@@ -549,6 +551,41 @@ def run_ks_pca_test(
     return stat, p_value, p_value < significance_level
 
 
+def _configured_n_permutations(test: dict) -> int | None:
+    """Raw ``test.n_permutations``. Missing, blank, or null means unset."""
+    if "n_permutations" not in test:
+        return None
+    raw = test["n_permutations"]
+    if raw is None or raw == "":
+        return None
+    return int(raw)
+
+
+def _historical_n_permutations(choice: str) -> int:
+    """Today's count: 100 for ``mmd_perm``, 50 for every other permutation test."""
+    return 100 if choice == StatTest.MMD_PERM else 50
+
+
+def _resolve_n_permutations(
+    choice: str,
+    significance_level: float,
+    configured: int | None,
+) -> int:
+    """Permutation count for one test.
+
+    An explicit count is used as given. ``None`` means the historical default,
+    raised to ``max(default, ceil(2 / alpha) - 1)`` so ``1 / (N + 1) < alpha``.
+    """
+    default = _historical_n_permutations(choice)
+    if configured is not None:
+        return configured
+    alpha = float(significance_level)
+    if not math.isfinite(alpha) or alpha <= 0.0:
+        return default
+    needed = math.ceil(2.0 / alpha) - 1
+    return max(default, needed)
+
+
 def test_breakpoint(
     df: pl.DataFrame,
     bkpt: int,
@@ -565,6 +602,9 @@ def test_breakpoint(
     )
     sig = float(test_params.get("significance_level", 0.05) or 0.05)
     perm = _permutation_setting(test_params)
+    n_perm = _resolve_n_permutations(
+        choice, sig, _configured_n_permutations(test_params)
+    )
 
     series = mapped_df if mapped_df is not None else df
     left_end = bkpt - lag
@@ -583,7 +623,6 @@ def test_breakpoint(
         right = frames.slice_rows(right, 0, sample_size)
 
     if choice in (StatTest.MMD_NO_TS, StatTest.MMD_TS, StatTest.MMD_PERM):
-        n_perm = 100 if choice == StatTest.MMD_PERM else 50
         return run_mmd_test(
             left,
             right,
@@ -596,7 +635,7 @@ def test_breakpoint(
         return run_mmd_test(
             left,
             right,
-            n_permutations=50,
+            n_permutations=n_perm,
             significance_level=sig,
             unbiased=True,
             scheme=perm["scheme"],
@@ -606,7 +645,7 @@ def test_breakpoint(
         return run_mmd_test(
             left,
             right,
-            n_permutations=50,
+            n_permutations=n_perm,
             significance_level=sig,
             linear=True,
             scheme=perm["scheme"],
@@ -616,7 +655,7 @@ def test_breakpoint(
         return run_energy_distance_test(
             left,
             right,
-            n_permutations=50,
+            n_permutations=n_perm,
             significance_level=sig,
             scheme=perm["scheme"],
             block_length=perm["block_length"],
@@ -627,7 +666,7 @@ def test_breakpoint(
         return run_multivariate_cusum_test(
             left,
             right,
-            n_permutations=50,
+            n_permutations=n_perm,
             significance_level=sig,
             scheme=perm["scheme"],
             block_length=perm["block_length"],

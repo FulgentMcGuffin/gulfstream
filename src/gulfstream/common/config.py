@@ -239,11 +239,43 @@ class TestConfig(BaseModel):
     sample_size: list[dict[str, Any]] = Field(default_factory=list)
     significance_level: list[float] = Field(default_factory=lambda: [0.05])
     permutation: PermutationConfig = Field(default_factory=PermutationConfig)
+    n_permutations: int | None = Field(
+        default=None,
+        description="Permutation count. None keeps 50 (100 for mmd_perm), raised "
+        "so 1 / (N + 1) is below the significance level.",
+    )
 
     @field_validator("choice", "significance_level", mode="before")
     @classmethod
     def coerce_list(cls, v: Any) -> list:
         return _as_list(v)
+
+    @field_validator("n_permutations", mode="before")
+    @classmethod
+    def normalise_n_permutations(cls, v: Any) -> Any:
+        if v is None or v == "":
+            return None
+        if isinstance(v, bool):
+            raise ValueError("n_permutations must be a positive integer or null")
+        if isinstance(v, str):
+            text = v.strip().lower()
+            if text in {"", "none", "null"}:
+                return None
+            if text.isdigit():
+                return int(text)
+            return v
+        if isinstance(v, float) and v.is_integer():
+            return int(v)
+        return v
+
+    @field_validator("n_permutations")
+    @classmethod
+    def n_permutations_positive(cls, v: int | None) -> int | None:
+        if v is None:
+            return None
+        if isinstance(v, int) and not isinstance(v, bool) and v >= 1:
+            return v
+        raise ValueError("n_permutations must be a positive integer or null")
 
     @field_validator("lag", "window", "sample_size", mode="before")
     @classmethod
