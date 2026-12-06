@@ -90,8 +90,15 @@ def case_params(
     feature_map_bundle: tuple[dict, list, list],
     df_dimred: pl.DataFrame,
 ) -> dict:
-    mapping_params, _mapped_lists, _diff_lists = feature_map_bundle
-    ruptures_params = next(bkpt_algo.kernel_ruptures_generator([df_dimred], prepared_params))
+    mapping_params, mapped_lists, _diff_lists = feature_map_bundle
+    mapped_group = mapped_lists[0] if mapped_lists else []
+    search_df = mapped_group[0] if mapped_group else df_dimred
+    method = bkpt_algo._feature_map_method(mapping_params.get("feature_map_approx_method"))
+    ruptures_params = next(
+        bkpt_algo.kernel_ruptures_generator(
+            [search_df], prepared_params, feature_map_method=method
+        )
+    )
     test_params = next(bkpt_stat_tests.test_param_combos(prepared_params))
     late = next(bkpt_algo.late_algo_param_combos(prepared_params))
     out = {

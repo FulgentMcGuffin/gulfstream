@@ -113,7 +113,21 @@ def _process_cases(
     dfs = get_dfs_for_case(df_dimred, case_name)
 
     for items in handler(df_dimred, params):
-        for ruptures_params in bkpt_algo.kernel_ruptures_generator(dfs, params):
+        df_grids = (items[1], items[2])
+        mapped_groups = list(zip(*df_grids))
+        search_frames: list[pl.DataFrame] = []
+        for i, (mapped_dfs, _mapped_diffs) in enumerate(mapped_groups):
+            if mapped_dfs:
+                search_frames.append(mapped_dfs[0])
+            else:
+                search_frames.append(dfs[i])
+        if not search_frames:
+            search_frames = list(dfs)
+        mapping = items[0] if isinstance(items[0], dict) else {}
+        method = bkpt_algo._feature_map_method(mapping.get("feature_map_approx_method"))
+        for ruptures_params in bkpt_algo.kernel_ruptures_generator(
+            search_frames, params, feature_map_method=method
+        ):
             for test_params in bkpt_stat_tests.test_param_combos(params):
                 for late_algo_params in bkpt_algo.late_algo_param_combos(params):
                     case_params = {
@@ -127,7 +141,6 @@ def _process_cases(
                     case_params["test_num"] = test_num
 
                     results = []
-                    df_grids = (items[1], items[2])
                     logger.info("Starting to test breakpoints (test_num=%s).", test_num)
                     for i, (mapped_dfs, mapped_df_diffs) in enumerate(zip(*df_grids)):
                         case_params["algo"]["ruptures_kernel_params"] = ruptures_params[i]

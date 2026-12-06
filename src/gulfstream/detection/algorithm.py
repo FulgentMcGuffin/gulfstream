@@ -10,7 +10,7 @@ import ruptures as rpt
 
 from gulfstream.common import frames
 from gulfstream.common import utils
-from gulfstream.common.options import SearchMethod, StatTest
+from gulfstream.common.options import FeatureMapApprox, KernelName, SearchMethod, StatTest
 from gulfstream.common.results import SegmentResults
 from gulfstream.detection import hyperparams as hyperparameter_selection
 from gulfstream.detection import stat_tests as bkpt_stat_tests
@@ -19,7 +19,45 @@ from gulfstream.metrics.evaluation import fdr_control_breakpoints
 logger = logging.getLogger(__name__)
 
 
+def _feature_map_method(value: object) -> str | None:
+    """First feature-map name from a scalar, list, or per-PC tuple."""
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    if value is None:
+        return None
+    return str(value)
+
+
+def _implicit_ruptures_kernel(feature_map_method: str | None) -> dict:
+    """Cost kernel used when ``ruptures_kernel_params`` is omitted.
+
+    A non-raw feature map is already φ. ℓ2 on those columns is the default.
+    ``raw`` (and an unset method) keeps the historical RBF cost.
+    """
+    if feature_map_method is not None and feature_map_method != FeatureMapApprox.RAW:
+        return {"kernel": str(KernelName.LINEAR)}
+    return {"kernel": str(KernelName.RBF)}
+
+
+def _ruptures_kernel_spec(algo: dict, *, feature_map_method: str | None = None) -> dict:
+    """User kernel spec, or the implicit cost kernel when the field is empty."""
+    raw = algo.get("ruptures_kernel_params", None)
+    if isinstance(raw, list):
+        raw = raw[0] if raw else None
+    if not raw:
+        method = feature_map_method
+        if method is None:
+            method = _feature_map_method(algo.get("feature_map_approx_method"))
+        return _implicit_ruptures_kernel(method)
+    return dict(raw)
+
+
 def _resolve_ruptures_gamma(df: pl.DataFrame, kernel_params: dict) -> dict:
+    """Fill an RBF γ from ``df``, the frame the search will split.
+
+    ``df`` is the mapped segment passed to ruptures, not the reduced frame.
+    A numeric γ with ``gamma_method: user_specified`` is left unchanged.
+    """
     params = dict(kernel_params)
     if params.get("kernel") != "rbf":
         return params
@@ -35,12 +73,27 @@ def _resolve_ruptures_gamma(df: pl.DataFrame, kernel_params: dict) -> dict:
 def kernel_ruptures_generator(
     dfs: list[pl.DataFrame],
     params: dict,
+    *,
+    feature_map_method: str | None = None,
 ) -> Iterator[list[dict]]:
-    """Yield lists of ruptures kernel params (one entry per DF / PC)."""
-    options = params["algo"].get("ruptures_kernel_params", [])
+    """Yield lists of ruptures kernel params (one entry per search frame).
+
+    ``dfs`` are the mapped frames the search splits. An omitted
+    ``ruptures_kernel_params`` becomes ℓ2 on φ when the feature map is not
+    ``raw``. An explicit spec is kept, and its RBF γ is the heuristic on
+    ``dfs``.
+    """
+    algo = params.get("algo", {})
+    options = algo.get("ruptures_kernel_params") or []
+    if not isinstance(options, list):
+        options = [options]
+    if not options:
+        method = feature_map_method
+        if method is None:
+            method = _feature_map_method(algo.get("feature_map_approx_method"))
+        options = [_implicit_ruptures_kernel(method)]
     for opt in options:
-        resolved = [ _resolve_ruptures_gamma(df, opt) for df in dfs ]
-        yield resolved
+        yield [_resolve_ruptures_gamma(df, opt) for df in dfs]
 
 
 def late_algo_param_combos(params: dict) -> Iterator[dict]:
@@ -246,9 +299,7 @@ def find_and_test_bkpts(
     search_method = case_params["algo"].get("search_method", SearchMethod.DYNP)
     if isinstance(search_method, list):
         search_method = search_method[0] if search_method else SearchMethod.DYNP
-    kernel_params = case_params["algo"].get("ruptures_kernel_params", {"kernel": "rbf"})
-    if isinstance(kernel_params, list):
-        kernel_params = kernel_params[0] if kernel_params else {"kernel": "rbf"}
+    kernel_params = _ruptures_kernel_spec(case_params.get("algo", {}))
 
     mapped = mapped_dfs[0] if mapped_dfs else df
     n = min(df.height, mapped.height)
@@ -288,9 +339,11 @@ def find_and_test_bkpts(
         if level > depth or end - start < 30:
             return
         segment = frames.slice_rows(mapped, start, end)
+        # γ is the heuristic on this mapped slice, not on the reduced frame.
+        resolved_kernel = _resolve_ruptures_gamma(segment, kernel_params)
         local = candidate_breakpoints(
             frames.to_numpy(segment),
-            kernel_params,
+            resolved_kernel,
             search_method=search_method,
             min_size=10,
             algo_params=case_params.get("algo", {}),

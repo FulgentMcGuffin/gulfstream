@@ -624,6 +624,8 @@ Configs: `config/graph1/classical_*.yaml`.
 | Kernel change-point (KCP) | `kcp`      | Exact kernel DP segmentation (`ruptures.KernelCPD`) — multiple breaks/pass |
 
 
+The ruptures cost runs on the mapped segment, not the reduced frame. An RBF `gamma_method` (`median`, `sk_scale`, …) is that heuristic on the segment passed to ruptures. When `feature_map_approx_method` is not `raw` and `ruptures_kernel_params` is omitted, the cost kernel is `linear` (ℓ2 on the feature map). An explicit `ruptures_kernel_params` entry is kept; the shipped Graph 1 configs set RBF and therefore still use an RBF cost, with γ taken from the mapped segment.
+
 ```yaml
 algo:
   search_method: [dynp]      # or [pelt] | [wbs] | [bocpd] | [binseg] | [bottomup] | [mosum] | [kcp]

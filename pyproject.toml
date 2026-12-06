@@ -72,8 +72,66 @@ panelyzer = { git = "https://github.com/FulgentMcGuffin/panelyzer.git" }
 dev = [
     "comm>=0.2.3",
     "ipykernel>=7.3.0",
+    "mypy>=2.4.1",
     "pytest>=9.1.1",
 ]
+
+[tool.mypy]
+python_version = "3.13"
+ignore_missing_imports = true
+mypy_path = "src"
+
+# Pre-existing errors (312 with ignore_missing_imports, 44 modules). Listed so
+# `uv run mypy src` can run in the Ralph gate. Do not add a module to hide a
+# new error; clean modules stay checked.
+[[tool.mypy.overrides]]
+module = [
+    "gulfstream.api",
+    "gulfstream.common.config",
+    "gulfstream.common.frames",
+    "gulfstream.common.utils",
+    "gulfstream.data.feature_generation",
+    "gulfstream.data.source_loader",
+    "gulfstream.detection.hyperparams",
+    "gulfstream.detection.postprocess",
+    "gulfstream.detection.search",
+    "gulfstream.detection.stat_tests",
+    "gulfstream.detection.time_index",
+    "gulfstream.detectors.garch_regimes",
+    "gulfstream.detectors.hmm",
+    "gulfstream.detectors.jump_model",
+    "gulfstream.detectors.kmeans",
+    "gulfstream.detectors.msar",
+    "gulfstream.detectors.regime_extras",
+    "gulfstream.detectors.ruptures_methods",
+    "gulfstream.detectors.sticky_hdp_hmm",
+    "gulfstream.detectors.tft",
+    "gulfstream.detectors.wasserstein",
+    "gulfstream.dimred.classical._common",
+    "gulfstream.dimred.classical.dmd",
+    "gulfstream.dimred.classical.kpca",
+    "gulfstream.dimred.classical.pca",
+    "gulfstream.dimred.classical.umap",
+    "gulfstream.dimred.dispatcher",
+    "gulfstream.dimred.model_based.ruptures",
+    "gulfstream.features.kernel_map",
+    "gulfstream.forecast.stage",
+    "gulfstream.forecast.tcn_forecast",
+    "gulfstream.gui.main_window",
+    "gulfstream.gui.runctl",
+    "gulfstream.gui.widgets.editors",
+    "gulfstream.gui.widgets.structured",
+    "gulfstream.metrics.explainability",
+    "gulfstream.metrics.uncertainty",
+    "gulfstream.pipelines.classical",
+    "gulfstream.pipelines.graph1",
+    "gulfstream.pipelines.graph2.loop",
+    "gulfstream.pipelines.graph2.reporting",
+    "gulfstream.pipelines.hamilton.segmentation",
+    "gulfstream.pipelines.panel",
+    "gulfstream.pipelines.streaming",
+]
+ignore_errors = true
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
