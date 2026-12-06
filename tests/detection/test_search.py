@@ -75,6 +75,33 @@ def test_candidate_breakpoints_dispatches_kcp():
     assert any(abs(b - 2 * n // 3) <= 15 for b in bkpts)
 
 
+def test_one_break_named_searches_disagree_on_a_two_break_signal():
+    """PELT, WBS, BOCPD, and MOSUM with ``n_bkps=1`` are not one shared Dynp split.
+
+    Seed 1, n=180, rows 60:120 shifted by 3, cost ``l2``, ``min_size`` 10.
+    """
+    rng = np.random.default_rng(1)
+    signal = rng.normal(size=(180, 1))
+    signal[60:120] += 3.0
+    found = {
+        method: candidate_breakpoints(
+            signal,
+            {"kernel": "l2"},
+            search_method=method,
+            min_size=10,
+            n_bkps=1,
+        )
+        for method in ("pelt", "wbs", "bocpd", "mosum")
+    }
+    assert found == {
+        "pelt": [120],
+        "wbs": [60],
+        "bocpd": [24],
+        "mosum": [121],
+    }
+    assert len({tuple(locations) for locations in found.values()}) >= 2
+
+
 def test_candidate_breakpoints_dynp_matches_ruptures_dynp():
     """``search_method: dynp`` is ``ruptures.Dynp`` for the requested break count."""
     rng = np.random.default_rng(1)
