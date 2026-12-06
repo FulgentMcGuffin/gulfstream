@@ -55,7 +55,7 @@ Ground rules for every item below:
 ## 3. Reproducibility
 
 - [ ] Seed the kernel feature maps (manual §6.5, item 17)
-  - [ ] Pass `random_state` into `map_data` / `_rff_data` / `_nystroem_data`. Take it from `algo.random_state` (first value). Use the unused `SEEDS` list for mappings `i > 0` (`SEEDS[i % len(SEEDS)] + algo.random_state`), or delete `SEEDS`
+  - [x] Pass `random_state` into `map_data` / `_rff_data` / `_nystroem_data`. Take it from `algo.random_state` (first value). Use the unused `SEEDS` list for mappings `i > 0` (`SEEDS[i % len(SEEDS)] + algo.random_state`), or delete `SEEDS` (`map_data` keyword `random_state`; `_base_random_state` / `_mapping_random_state` in `features/kernel_map.py`; `feature_map_generator` and `classical_feature_map_generator` pass the first `algo.random_state`; mapping 0 uses that seed, mapping `i > 0` uses `SEEDS[i % 5] + base` with `SEEDS = [41, 42, 100, 200, 500]`; empty or omitted stays `None`; `tests/features/test_kernel_map_seed.py` 4 passed; gate `uv run pytest -x -q` 204 passed in 208s; `uv run mypy src` Success, 131 files)
   - [ ] Make sure the workflow seed broadcast (`workflow/bundle.py`) reaches it
   - [ ] Test: two `run_single_segmentation` calls on the same non-synthetic frame, with `np.random` deliberately re-seeded differently in between, return identical breakpoints and identical mapped arrays
 

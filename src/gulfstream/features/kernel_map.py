@@ -21,6 +21,8 @@ SEEDS = [41, 42, 100, 200, 500]
 def map_data(
     df: pl.DataFrame,
     method: Literal["rff", "nystroem", "raw"],
+    *,
+    random_state: int | None = None,
     **kwargs,
 ) -> MappingResults:
     handlers = {
@@ -31,7 +33,7 @@ def map_data(
     handler = handlers.get(method)
     if not handler:
         raise ValueError(f"Unknown kernel feature map approximation method {method}.")
-    return handler(df, **kwargs)
+    return handler(df, random_state=random_state, **kwargs)
 
 
 def _process_heuristics(df: pl.DataFrame | None, kernel_params: dict) -> dict:
@@ -123,10 +125,48 @@ def _get_diffs_if_needed(df: pl.DataFrame, params: dict) -> pl.DataFrame | None:
     return None
 
 
+def _base_random_state(params: dict) -> int | None:
+    """First ``algo.random_state``, or None when it is omitted or empty."""
+    raw = (params.get("algo") or {}).get("random_state")
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, (list, tuple)):
+        if not raw:
+            return None
+        return int(raw[0])
+    return int(raw)
+
+
+def _mapping_random_state(base: int | None, index: int) -> int | None:
+    """Seed for mapping ``index``.
+
+    Mapping 0 uses ``base``. Later mappings use
+    ``SEEDS[index % len(SEEDS)] + base``. An omitted base stays unseeded.
+    """
+    if base is None:
+        return None
+    if index <= 0:
+        return int(base)
+    return int(SEEDS[index % len(SEEDS)] + base)
+
+
 def _map_df_many_times(df, method, num_mappings, **kwargs):
     if df is None:
         return None
-    return [map_data(df, method, **kwargs).df for _ in range(num_mappings)]
+    base = kwargs.pop("random_state", None)
+    return [
+        map_data(
+            df,
+            method,
+            random_state=_mapping_random_state(base, i),
+            **kwargs,
+        ).df
+        for i in range(num_mappings)
+    ]
 
 
 def _rff_param_generator(params: dict):
@@ -171,6 +211,7 @@ def _num_features_generator(df: pl.DataFrame, params: dict, **kwargs):
 
 def feature_map_generator(df: pl.DataFrame, params: dict):
     df_diff = _get_diffs_if_needed(df, params)
+    base_seed = _base_random_state(params)
     for method, kernel_params in _mapping_param_generator(params):
         num_mappings_list = (
             [1] if method == FeatureMapApprox.RAW else params["algo"].get("num_mappings", [1])
@@ -183,10 +224,20 @@ def feature_map_generator(df: pl.DataFrame, params: dict):
         ):
             num_features = num_features_res["num_features"]
             mapped_dfs = _map_df_many_times(
-                df, method, max_maps, num_features=num_features, kernel_params=signal_params
+                df,
+                method,
+                max_maps,
+                num_features=num_features,
+                kernel_params=signal_params,
+                random_state=base_seed,
             )
             mapped_df_diffs = _map_df_many_times(
-                df_diff, method, max_maps, num_features=num_features, kernel_params=diff_params
+                df_diff,
+                method,
+                max_maps,
+                num_features=num_features,
+                kernel_params=diff_params,
+                random_state=base_seed,
             )
             for num_maps in num_mappings_list:
                 yield ManyMappingResults(
@@ -215,6 +266,7 @@ def classical_feature_map_generator(df: pl.DataFrame, params: dict):
     1. Emitting only one mapping per parameter combination.
     2. Skipping first-order differences.
     """
+    base_seed = _base_random_state(params)
     for method, kernel_params in _mapping_param_generator(params):
         signal_params = _process_heuristics(df, kernel_params)
         num_features_params = {
@@ -231,6 +283,7 @@ def classical_feature_map_generator(df: pl.DataFrame, params: dict):
                 1,
                 num_features=num_features,
                 kernel_params=signal_params,
+                random_state=base_seed,
             )
             yield ManyMappingResults(
                 dfs=mapped_dfs,

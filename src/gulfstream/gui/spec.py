@@ -357,8 +357,9 @@ _ALGO: list[FieldSpec] = [
         sweep=True,
         page=Page.DETECTION,
         group="Search depth",
-        help="Fixes randomness so a run repeats exactly. Set automatically when "
-        "'Reproducible run' is on.",
+        help="Fixes randomness so a run repeats exactly, including RFF and "
+        "Nyström maps (later mappings add a fixed offset). Set automatically "
+        "when 'Reproducible run' is on.",
     ),
     # --- method-specific signal-extraction parameters -----------------------
     _spec(

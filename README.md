@@ -626,6 +626,8 @@ Configs: `config/graph1/classical_*.yaml`.
 
 The ruptures cost runs on the mapped segment, not the reduced frame. An RBF `gamma_method` (`median`, `sk_scale`, …) is that heuristic on the segment passed to ruptures. When `feature_map_approx_method` is not `raw` and `ruptures_kernel_params` is omitted, the cost kernel is `linear` (ℓ2 on the feature map). An explicit `ruptures_kernel_params` entry is kept; the shipped Graph 1 configs set RBF and therefore still use an RBF cost, with γ taken from the mapped segment.
 
+RFF and Nyström take their sampler seed from the first `algo.random_state`. Mapping `i > 0` uses `SEEDS[i % len(SEEDS)] + random_state`, where `SEEDS` is `41, 42, 100, 200, 500`. An omitted or empty `random_state` leaves those maps unseeded.
+
 ```yaml
 algo:
   search_method: [dynp]      # or [pelt] | [wbs] | [bocpd] | [binseg] | [bottomup] | [mosum] | [kcp]
