@@ -17,6 +17,7 @@ class _ScriptedHMM:
     calls: list[tuple[int, float]] = []
     succeed_at: int | None = None
     error: BaseException | None = None
+    predict_errors_remaining: int = 0
 
     def __init__(
         self,
@@ -49,6 +50,9 @@ class _ScriptedHMM:
         return self
 
     def predict(self, X: np.ndarray) -> np.ndarray:
+        if _ScriptedHMM.predict_errors_remaining > 0:
+            _ScriptedHMM.predict_errors_remaining -= 1
+            raise ValueError("'covars' must be symmetric, positive-definite")
         return np.zeros(len(X), dtype=int)
 
 
@@ -56,6 +60,7 @@ def _patch_hmm(monkeypatch: pytest.MonkeyPatch) -> None:
     _ScriptedHMM.calls = []
     _ScriptedHMM.succeed_at = None
     _ScriptedHMM.error = None
+    _ScriptedHMM.predict_errors_remaining = 0
     monkeypatch.setattr(hdp.hmm, "GaussianHMM", _ScriptedHMM)
 
 
@@ -114,6 +119,26 @@ def test_first_fit_records_no_retries(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.params["hdp_retries"] == []
     assert result.params["hdp_min_covar"] == pytest.approx(1e-2)
     assert result.params["hdp_max_states"] == 8
+
+
+def test_predict_npd_raises_min_covar_and_refits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A decode-time covariance error is the same retry as a fit-time one."""
+    _patch_hmm(monkeypatch)
+    _ScriptedHMM.succeed_at = 1
+    _ScriptedHMM.predict_errors_remaining = 1
+
+    result = hdp.sticky_hdp_hmm_predict_regimes(
+        _frame(), hdp_max_states=8, hmm_n_iter=5, random_state=0
+    )
+
+    assert [k for k, _ in _ScriptedHMM.calls] == [8, 8]
+    assert _ScriptedHMM.calls[1][1] == pytest.approx(0.1)
+    assert result.params is not None
+    assert result.params["hdp_retries"][0]["action"] == "raise_min_covar"
+    assert result.params["hdp_max_states"] == 8
+    assert len(result.labels) == 12
 
 
 def test_unrelated_fit_error_is_not_retried(monkeypatch: pytest.MonkeyPatch) -> None:

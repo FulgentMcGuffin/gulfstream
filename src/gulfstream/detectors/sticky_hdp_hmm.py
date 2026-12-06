@@ -143,9 +143,11 @@ def sticky_hdp_hmm_predict_regimes(
         When true, EM does not update the transition matrix, so it stays at
         the sticky prior drawn for this fit. Default false keeps today's EM.
 
-    A non-positive-definite covariance raises ``min_covar`` tenfold and refits
-    once, then halves ``hdp_max_states`` (down to 2) on each further failure.
-    Those steps are stored on ``AlgoResults.params`` under ``hdp_retries``.
+    A non-positive-definite covariance, from ``fit`` or from the following
+    ``predict`` (a non-converged fit can return and then fail in the Viterbi
+    decode), raises ``min_covar`` tenfold and refits once, then halves
+    ``hdp_max_states`` (down to 2) on each further failure. Those steps are
+    stored on ``AlgoResults.params`` under ``hdp_retries``.
     """
     X = (
         frames.to_numpy(df)
@@ -173,6 +175,7 @@ def sticky_hdp_hmm_predict_regimes(
                 hdp_gamma=hdp_gamma,
                 fix_transitions=bool(hdp_fix_transitions),
             )
+            raw = model.predict(X)
             break
         except (ValueError, np.linalg.LinAlgError) as exc:
             if not _covariance_not_positive_definite(exc):
@@ -194,8 +197,6 @@ def sticky_hdp_hmm_predict_regimes(
                 min_covar,
                 k,
             )
-
-    raw = model.predict(X)
 
     # Prune rare states
     counts = np.bincount(raw, minlength=k).astype(float)
