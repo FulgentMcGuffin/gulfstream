@@ -111,3 +111,14 @@ def test_hamilton_labels_a_rotation_change_on_the_correct_side() -> None:
         series, regimes=2, ms_var_n_pc=2, ms_var_lags=1, random_state=6
     )
     assert _correct_side(np.asarray(result.labels), break_at) >= 0.8
+
+
+@pytest.mark.slow
+def test_hamilton_labels_the_manual_oscillation_drift_series() -> None:
+    """Manual §11.8: ρ 0.95/θ 0.35 then ρ 0.97/θ 0.04, n=600, break 300, seed 6."""
+    break_at = 300
+    series = _rotation(600, break_at, seed=6)
+    result = ms_var_predict_regimes(
+        series, regimes=2, ms_var_n_pc=2, ms_var_lags=1, random_state=6
+    )
+    assert _correct_side(np.asarray(result.labels), break_at) >= 0.8
