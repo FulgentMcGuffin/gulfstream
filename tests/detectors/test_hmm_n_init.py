@@ -11,6 +11,8 @@ import pytest
 
 from gulfstream.common import frames, utils
 from gulfstream.common.config import AlgoConfig
+from gulfstream.detection.postprocess import algo_results_to_segment
+from gulfstream.detection.time_index import convert_results
 from gulfstream.detectors import hmm as hmm_det
 from gulfstream.dimred.model_based.hmm import _hmm_dimred
 
@@ -215,6 +217,29 @@ def test_five_restarts_find_three_breaks_on_figure_11_1() -> None:
             frame, regimes=3, hmm_n_init=5, random_state=base
         )
         assert result.bkpts == [199, 349, 499]
+
+
+@pytest.mark.slow
+def test_figure_11_1_hmm_reuses_state_label_for_both_a_periods() -> None:
+    """Both A stretches share one HMM state id; run ids stay contiguous.
+
+    True A is rows ``[0, 200)`` and ``[350, 500)``. Five restarts place the
+    edges at 199, 349 and 499, so the compared stretches are ``[0, 199)``
+    and ``[349, 499)``.
+    """
+    frame = _figure_11_1_frame()
+    raw = hmm_det.gaussian_hmm_predict_regimes(
+        frame, regimes=3, hmm_n_init=5, random_state=0
+    )
+    segment = algo_results_to_segment(convert_results(raw, frame.height))
+    states = segment.state_labels
+    assert states is not None
+    first_a = states[0:199]
+    second_a = states[349:499]
+    assert len(set(first_a)) == 1
+    assert set(second_a) == set(first_a)
+    assert segment.labels is not None
+    assert segment.labels[0] != segment.labels[349]
 
 
 def test_seeded_restarts_repeat() -> None:
