@@ -36,6 +36,7 @@ from gulfstream.common.options import (
     SearchMethod,
     SourceType,
     StatTest,
+    VolLabeling,
     ZScoreMethod,
 )
 
@@ -403,6 +404,21 @@ _ALGO: list[FieldSpec] = [
         "principal components: each state has its own intercept, lag matrix, "
         "and covariance, estimated by EM with a Hamilton filter and a Kim "
         "smoother. stacked_hmm keeps the diagonal Gaussian HMM on stacked lags.",
+    ),
+    _spec(
+        "algo.vol_labeling",
+        "Volatility labelling",
+        kind=FieldKind.ENUM,
+        enum=VolLabeling,
+        sweep=True,
+        page=Page.DETECTION,
+        group="Method options",
+        depends_on="algo.regime_detection_algorithm",
+        depends_value=["garch", "stochastic_vol"],
+        help="quantile (the default) cuts log volatility at equal-count "
+        "thresholds. hmm fits a K-state Gaussian HMM on log volatility and "
+        "uses its Viterbi path, so a short high-vol spell can stay its own "
+        "regime. Applies to GARCH and stochastic volatility.",
     ),
     # --- method-specific signal-extraction parameters -----------------------
     _spec(

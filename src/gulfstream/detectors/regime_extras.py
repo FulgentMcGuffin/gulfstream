@@ -9,9 +9,13 @@ from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 
 from gulfstream.common import frames, utils
-from gulfstream.common.options import MsVarMethod
+from gulfstream.common.options import MsVarMethod, VolLabeling
 from gulfstream.common.results import AlgoResults
 from gulfstream.detectors import common_validation as common
+from gulfstream.detectors.garch_regimes import (
+    resolve_vol_labeling,
+    viterbi_log_vol_labels,
+)
 from gulfstream.detectors.ms_var import fit_hamilton_ms_var
 
 logger = logging.getLogger(__name__)
@@ -153,12 +157,15 @@ def stochastic_vol_predict_regimes(
     regimes: int = 2,
     sv_window: int = 20,
     random_state: int | None = 42,
+    vol_labeling: str = VolLabeling.QUANTILE,
     **kwargs,
 ) -> AlgoResults:
     """Label regimes from a simple stochastic-volatility proxy.
 
     Uses log realised / EWMA variance of the leading PC of returns, then
-    quantile or k-means clustering into ``regimes`` vol states.
+    ``vol_labeling`` (``quantile`` by default, or a K-state Gaussian HMM)
+    into ``regimes`` vol states. The HMM path is the Viterbi labelling,
+    before dwell smoothing.
     """
     X = frames.to_numpy(df) if isinstance(df, pl.DataFrame) else np.asarray(df, dtype=float)
     if X.ndim == 1:
@@ -184,15 +191,18 @@ def stochastic_vol_predict_regimes(
     log_v = np.log(proxy)
 
     n_states = max(2, int(regimes))
-    qs = np.linspace(0.0, 1.0, n_states + 1)[1:-1]
-    thresholds = np.unique(np.quantile(log_v, qs))
-    if len(thresholds) == 0 or np.allclose(log_v, log_v[0]):
-        feats = np.column_stack([log_v, np.abs(rets)])
-        labels = KMeans(n_clusters=n_states, random_state=random_state, n_init=10).fit_predict(
-            feats
-        )
+    if resolve_vol_labeling(vol_labeling) is VolLabeling.HMM:
+        labels = viterbi_log_vol_labels(log_v, n_states, random_state)
     else:
-        labels = np.digitize(log_v, thresholds)
+        qs = np.linspace(0.0, 1.0, n_states + 1)[1:-1]
+        thresholds = np.unique(np.quantile(log_v, qs))
+        if len(thresholds) == 0 or np.allclose(log_v, log_v[0]):
+            feats = np.column_stack([log_v, np.abs(rets)])
+            labels = KMeans(
+                n_clusters=n_states, random_state=random_state, n_init=10
+            ).fit_predict(feats)
+        else:
+            labels = np.digitize(log_v, thresholds)
 
     labels = _smooth_labels(labels, min_dwell=int(kwargs.get("sv_min_dwell", 10)))
     labels = utils._map_labels_to_ordered_integers(
@@ -208,12 +218,16 @@ def stochastic_vol_param_generator(params: dict):
     for regimes in params["algo"].get("regimes", [2]):
         for window in params["algo"].get("sv_window", [20]):
             for rs in params["algo"].get("random_state", [42]):
-                yield {
-                    "regime_detection_algorithm": "stochastic_vol",
-                    "regimes": regimes,
-                    "sv_window": window,
-                    "random_state": rs,
-                }
+                for labeling in common.algo_grid(
+                    params, "vol_labeling", [VolLabeling.QUANTILE]
+                ):
+                    yield {
+                        "regime_detection_algorithm": "stochastic_vol",
+                        "regimes": regimes,
+                        "sv_window": window,
+                        "random_state": rs,
+                        "vol_labeling": str(labeling),
+                    }
 
 
 # ---------------------------------------------------------------------------

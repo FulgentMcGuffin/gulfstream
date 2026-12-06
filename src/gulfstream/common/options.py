@@ -105,6 +105,17 @@ class MsVarMethod(StrEnum):
     STACKED_HMM = "stacked_hmm"
 
 
+class VolLabeling(StrEnum):
+    """How ``garch`` and ``stochastic_vol`` turn log volatility into states.
+
+    ``quantile`` cuts ``log σ̂`` at equal-count thresholds. ``hmm`` fits a
+    K-state Gaussian HMM and takes its Viterbi path.
+    """
+
+    QUANTILE = "quantile"
+    HMM = "hmm"
+
+
 class ClassicalDetector(StrEnum):
     """Hard-label classical detectors (``algo.regime_detection_algorithm``)."""
 

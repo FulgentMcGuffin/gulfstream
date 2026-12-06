@@ -1,7 +1,7 @@
 """Page scaffolding: scrolling card layout, path binding, tier and dependency rules.
 
 Most pages are fully described by :mod:`gulfstream.gui.spec`, so
-:class:`SpecPage` builds them from the registry. That is what keeps 134 settings
+:class:`SpecPage` builds them from the registry. That is what keeps 135 settings
 consistent, and it means adding a config field needs a spec, not a new form.
 """
 

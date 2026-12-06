@@ -13,6 +13,7 @@ from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 
 from gulfstream.common import frames, utils
+from gulfstream.common.options import VolLabeling
 from gulfstream.common.results import AlgoResults
 from gulfstream.detectors import common_validation as common
 
@@ -35,6 +36,42 @@ def _first_pc_returns(df: pl.DataFrame | np.ndarray) -> np.ndarray:
     return rets
 
 
+def resolve_vol_labeling(vol_labeling: str) -> VolLabeling:
+    """Return ``quantile`` or ``hmm``, rejecting any other value."""
+    try:
+        return VolLabeling(str(vol_labeling))
+    except ValueError:
+        allowed = ", ".join(member.value for member in VolLabeling)
+        raise ValueError(
+            f"vol_labeling must be one of {allowed}. Got {vol_labeling!r}."
+        ) from None
+
+
+def viterbi_log_vol_labels(
+    log_sigma: np.ndarray,
+    n_states: int,
+    random_state: int | None,
+) -> np.ndarray:
+    """K-state Gaussian HMM Viterbi path on univariate log volatility.
+
+    ``n_states`` is K. One omitted seed stays unseeded; a provided seed is
+    the single fit's ``random_state``.
+    """
+    from gulfstream.detectors.hmm import fit_best_gaussian_hmm
+
+    series = np.asarray(log_sigma, dtype=float).reshape(-1)
+    if int(n_states) <= 1 or len(series) == 0:
+        return np.zeros(len(series), dtype=int)
+    design = series.reshape(-1, 1)
+    model = fit_best_gaussian_hmm(
+        design,
+        n_components=int(n_states),
+        random_state=None if random_state is None else int(random_state),
+        covariance_type="diag",
+    )
+    return np.asarray(model.predict(design), dtype=int)
+
+
 def garch_predict_regimes(
     df: pl.DataFrame | np.ndarray,
     regimes: int = 2,
@@ -42,6 +79,7 @@ def garch_predict_regimes(
     garch_q: int = 1,
     garch_mean: str = "Zero",
     random_state: int | None = 42,
+    vol_labeling: str = VolLabeling.QUANTILE,
     **kwargs,
 ) -> AlgoResults:
     """Label regimes from GARCH conditional volatility.
@@ -49,9 +87,13 @@ def garch_predict_regimes(
     Parameters
     ----------
     regimes :
-        Number of volatility regimes (k-means on σ̂_t).
+        Number of volatility regimes (K).
     garch_p / garch_q :
         GARCH(p, q) orders.
+    vol_labeling :
+        ``quantile`` (default) cuts log σ̂ at equal-count thresholds.
+        ``hmm`` fits a K-state Gaussian HMM and uses its Viterbi path
+        before dwell smoothing.
     """
     from arch import arch_model
 
@@ -83,8 +125,11 @@ def garch_predict_regimes(
     sigma = np.clip(sigma, 1e-12, None)
     log_sigma = np.log(sigma)
 
+    labeling = resolve_vol_labeling(vol_labeling)
     if regimes <= 1:
         labels = np.zeros(len(sigma), dtype=int)
+    elif labeling is VolLabeling.HMM:
+        labels = viterbi_log_vol_labels(log_sigma, int(regimes), random_state)
     else:
         # Quantile thresholds on log-volatility (stable when σ̂ is weakly separated)
         qs = np.linspace(0.0, 1.0, int(regimes) + 1)[1:-1]
@@ -145,14 +190,18 @@ def garch_param_generator(params: dict):
             for q in params["algo"].get("garch_q", [1]):
                 for rs in common.algo_grid(params, "random_state", [42]):
                     for dwell in params["algo"].get("garch_min_dwell", [10]):
-                        yield {
-                            "regime_detection_algorithm": "garch",
-                            "regimes": regimes,
-                            "garch_p": p,
-                            "garch_q": q,
-                            "random_state": rs,
-                            "garch_min_dwell": dwell,
-                        }
+                        for labeling in common.algo_grid(
+                            params, "vol_labeling", [VolLabeling.QUANTILE]
+                        ):
+                            yield {
+                                "regime_detection_algorithm": "garch",
+                                "regimes": regimes,
+                                "garch_p": p,
+                                "garch_q": q,
+                                "random_state": rs,
+                                "garch_min_dwell": dwell,
+                                "vol_labeling": str(labeling),
+                            }
 
 
 def garch_params_printout() -> dict:

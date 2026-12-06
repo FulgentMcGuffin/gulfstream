@@ -2,7 +2,7 @@
 
 Pages never construct widgets directly; they name config paths and this module
 decides the control, the sweep affordance, the help text, and the visibility
-rule. That is what keeps 134 settings consistent and what makes adding a config
+rule. That is what keeps 135 settings consistent and what makes adding a config
 field a one-line change on the pages.
 """
 
@@ -201,6 +201,8 @@ def _dependency_satisfied(spec: FieldSpec, current: Any) -> bool:
 
 
 def _matches(value: Any, wanted: Any) -> bool:
+    if isinstance(wanted, (list, tuple, set)):
+        return any(_matches(value, item) for item in wanted)
     if isinstance(wanted, bool) or isinstance(value, bool):
         return bool(value) == bool(wanted)
     return str(value) == str(wanted)

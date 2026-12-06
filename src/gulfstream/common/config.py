@@ -34,6 +34,7 @@ from gulfstream.common.options import (
     RetrainScoreMethod,
     SearchMethod,
     StatTest,
+    VolLabeling,
     ZScoreMethod,
 )
 
@@ -121,6 +122,9 @@ class AlgoConfig(BaseModel):
     ms_var_method: list[MsVarMethod | str] = Field(
         default_factory=lambda: [MsVarMethod.HAMILTON]
     )
+    vol_labeling: list[VolLabeling | str] = Field(
+        default_factory=lambda: [VolLabeling.QUANTILE]
+    )
     ica_max_iter: list[int] = Field(default_factory=list)
     ns_lambda: list[float] = Field(default_factory=list)
     ns_maturities: list[float] = Field(default_factory=list)
@@ -164,6 +168,7 @@ class AlgoConfig(BaseModel):
         "hmm_n_init",
         "hdp_fix_transitions",
         "ms_var_method",
+        "vol_labeling",
         "ica_max_iter",
         "ns_lambda",
         "ns_maturities",

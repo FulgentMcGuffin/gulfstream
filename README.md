@@ -573,9 +573,9 @@ Hard-label path (`detection_backend: classical`). Each emits labels → breakpoi
 | Ruptures / Wasserstein | `ruptures` / `wasserstein` | Segmentation / OT clustering                        |
 | Jump model             | `jump_model`               | Temporal clustering + jump penalty λ                |
 | Sticky HDP-HMM         | `sticky_hdp_hmm`           | Truncated sticky HDP-HMM (Fox κ, `hdp_fix_transitions`) |
-| GARCH vol regimes      | `garch`                    | GARCH(1,1) σ̂_t → volatility regimes                |
+| GARCH vol regimes      | `garch`                    | GARCH(1,1) σ̂_t → volatility regimes (`vol_labeling`) |
 | MS-VAR                 | `ms_var`                   | Markov-switching VAR(1) (`ms_var_method`)           |
-| Stochastic vol         | `stochastic_vol`           | EWMA / realised-vol proxy → vol regimes             |
+| Stochastic vol         | `stochastic_vol`           | EWMA / realised-vol proxy → vol regimes (`vol_labeling`) |
 | Change-in-covariance   | `change_in_covariance`     | Rolling corr/cov path → loading/cov breaks          |
 
 
@@ -584,6 +584,8 @@ Hard-label path (`detection_backend: classical`). Each emits labels → breakpoi
 `algo.hdp_fix_transitions` (default false) applies to `sticky_hdp_hmm`. When false, EM updates the transition matrix (`params="stmc"`). When true, that matrix stays at the sticky prior drawn for the fit (`params="smc"`, the `t` update omitted). Start probabilities, means, and covariances are still updated.
 
 `algo.ms_var_method` (default `hamilton`) applies to `ms_var`. `hamilton` fits a Markov-switching VAR(1) on the leading principal components, `y_t | y_{t-1}, s_t ~ N(c_s + A_s y_{t-1}, Σ_s)`, by EM with a Hamilton filter and a Kim smoother. `stacked_hmm` keeps the previous diagonal Gaussian HMM on stacked lags. `ms_var_lags` applies only to `stacked_hmm`; the Hamilton fit is always lag 1.
+
+`algo.vol_labeling` (default `quantile`) applies to `garch` and `stochastic_vol`. `quantile` cuts `log σ̂_t` at equal-count thresholds. `hmm` fits a K-state Gaussian HMM on that series (K is `regimes`, at least 2 for stochastic volatility) and uses the Viterbi path before dwell smoothing.
 
 ```yaml
 # examples
@@ -603,9 +605,16 @@ algo:
 
 algo:
   detection_backend: [classical]
+  regime_detection_algorithm: [garch]
+  regimes: [2]
+  vol_labeling: [quantile]   # hmm: K-state HMM on log sigma
+
+algo:
+  detection_backend: [classical]
   regime_detection_algorithm: [stochastic_vol]
   regimes: [2]
   sv_window: [20]
+  vol_labeling: [quantile]
 
 algo:
   detection_backend: [classical]
