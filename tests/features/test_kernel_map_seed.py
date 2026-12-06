@@ -1,11 +1,13 @@
 """RFF and Nyström maps take their seed from algo.random_state."""
 
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
 import numpy as np
 import polars as pl
 
 from gulfstream.features.kernel_map import SEEDS, feature_map_generator, map_data
+from gulfstream.pipelines.single_pass import run_single_segmentation
 
 _KERNEL = {"kernel": "rbf", "gamma": 0.5}
 
@@ -79,6 +81,66 @@ def test_later_mappings_add_the_seeds_list() -> None:
         True,
         True,
     ]
+
+
+def _segmentation_params() -> dict:
+    return {
+        "algo": {
+            "dimred": ["raw"],
+            "depth": [1],
+            "search_method": ["dynp"],
+            "detection_backend": ["kernel_ruptures"],
+            "feature_map_approx_method": ["rff"],
+            "feature_map_kernel_params": [dict(_KERNEL)],
+            "num_features": [4],
+            "num_mappings": [1],
+            "random_state": [11],
+            "ruptures_kernel_params": [{"kernel": "linear"}],
+            "post_processing_method": ["nopost_processing"],
+            "min_regime_length": [10],
+        },
+        "test": {
+            "choice": ["hotelling_t2"],
+            "window": [{"method": "user_specified", "window": 10}],
+            "significance_level": [0.05],
+        },
+        "metrics": {"mode": "off", "plot": False},
+    }
+
+
+def _segment_and_maps(frame: pl.DataFrame, params: dict) -> tuple[list[int], list[pl.DataFrame]]:
+    """Run one pass and keep the mapped frames the segmentation actually used."""
+    mapped: list[pl.DataFrame] = []
+
+    def _record(df: pl.DataFrame, run_params: dict):
+        for res in feature_map_generator(df, run_params):
+            mapped.extend(res.dfs)
+            yield res
+
+    with patch(
+        "gulfstream.pipelines.hamilton.segmentation.kernel_feature_mapping.feature_map_generator",
+        _record,
+    ):
+        result = run_single_segmentation(frame, params)
+    return list(result.bkpts), mapped
+
+
+def test_run_single_segmentation_ignores_global_rng_reseed() -> None:
+    """Two passes on one fixed frame match after the global RNG is reseeded.
+
+    The frame is built here, not drawn by the synthetic source. ``algo.random_state``
+    is 11, so the RFF map and the breakpoints must not follow ``np.random.seed``.
+    """
+    frame = _frame(n=40)
+    params = _segmentation_params()
+    np.random.seed(1)
+    first_bkpts, first_maps = _segment_and_maps(frame, params)
+    np.random.seed(99)
+    second_bkpts, second_maps = _segment_and_maps(frame, params)
+    assert first_maps and second_maps
+    assert first_maps[0].width == 5
+    assert first_bkpts == second_bkpts
+    assert all(left.equals(right) for left, right in zip(first_maps, second_maps))
 
 
 def test_omitted_random_state_stays_unseeded() -> None:
