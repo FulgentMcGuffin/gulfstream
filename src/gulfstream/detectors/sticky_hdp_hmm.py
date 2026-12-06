@@ -4,6 +4,7 @@ Approximates Fox et al. sticky HDP-HMM with a finite truncation:
 stick-breaking weights for the initial distribution, sticky self-transition
 bias κ, Gaussian emissions via ``hmmlearn``, then prune nearly empty states.
 """
+
 from __future__ import annotations
 
 import logging
@@ -17,6 +18,16 @@ from gulfstream.common.results import AlgoResults
 from gulfstream.detectors import common_validation as common
 
 logger = logging.getLogger(__name__)
+
+_DEFAULT_MIN_COVAR = 1e-2
+
+
+def _covariance_not_positive_definite(exc: BaseException) -> bool:
+    """True for hmmlearn's non-positive-definite covariance failures."""
+    if isinstance(exc, np.linalg.LinAlgError):
+        return True
+    text = str(exc).lower().replace("-", " ")
+    return "positive definite" in text
 
 
 def _stick_breaking(alpha: float, k: int, rng: np.random.Generator) -> np.ndarray:
@@ -53,6 +64,47 @@ def _sticky_transition(
     return trans
 
 
+def _fit_truncated_hmm(
+    X: np.ndarray,
+    *,
+    k: int,
+    min_covar: float,
+    hmm_n_iter: int,
+    random_state: int | None,
+    sticky_kappa: float,
+    hdp_alpha: float,
+    hdp_gamma: float,
+) -> hmm.GaussianHMM:
+    """Fit one truncation. Each call redraws the sticky prior from ``random_state``."""
+    rng = np.random.default_rng(random_state)
+    beta = _stick_breaking(float(hdp_gamma), k, rng)
+    startprob = _stick_breaking(float(hdp_alpha), k, rng)
+    transmat = _sticky_transition(beta, float(sticky_kappa), float(hdp_alpha), rng)
+    model = hmm.GaussianHMM(
+        n_components=k,
+        n_iter=int(hmm_n_iter),
+        covariance_type="full",
+        min_covar=min_covar,
+        init_params="mc",  # means + covars random; we supply sticky start/trans
+        params="stmc",
+        random_state=random_state,
+    )
+    model.startprob_ = startprob
+    model.transmat_ = transmat
+    model.fit(X)
+    return model
+
+
+def _retry_record(
+    action: str, min_covar: float, k: int
+) -> dict[str, float | int | str]:
+    return {
+        "action": action,
+        "min_covar": float(min_covar),
+        "hdp_max_states": int(k),
+    }
+
+
 def sticky_hdp_hmm_predict_regimes(
     df: pl.DataFrame | np.ndarray,
     regimes: int | None = None,
@@ -80,30 +132,58 @@ def sticky_hdp_hmm_predict_regimes(
         Transition / top-level DP concentration approximations.
     min_state_frac :
         Drop states whose occupancy is below this fraction after fitting.
+
+    A non-positive-definite covariance raises ``min_covar`` tenfold and refits
+    once, then halves ``hdp_max_states`` (down to 2) on each further failure.
+    Those steps are stored on ``AlgoResults.params`` under ``hdp_retries``.
     """
-    X = frames.to_numpy(df) if isinstance(df, pl.DataFrame) else np.asarray(df, dtype=float)
+    X = (
+        frames.to_numpy(df)
+        if isinstance(df, pl.DataFrame)
+        else np.asarray(df, dtype=float)
+    )
     n = X.shape[0]
     k = int(hdp_max_states)
     if k < 2:
         raise ValueError("hdp_max_states must be >= 2")
-    rng = np.random.default_rng(random_state)
 
-    beta = _stick_breaking(float(hdp_gamma), k, rng)
-    startprob = _stick_breaking(float(hdp_alpha), k, rng)
-    transmat = _sticky_transition(beta, float(sticky_kappa), float(hdp_alpha), rng)
+    min_covar = _DEFAULT_MIN_COVAR
+    covar_raised = False
+    retries: list[dict[str, float | int | str]] = []
+    while True:
+        try:
+            model = _fit_truncated_hmm(
+                X,
+                k=k,
+                min_covar=min_covar,
+                hmm_n_iter=hmm_n_iter,
+                random_state=random_state,
+                sticky_kappa=sticky_kappa,
+                hdp_alpha=hdp_alpha,
+                hdp_gamma=hdp_gamma,
+            )
+            break
+        except (ValueError, np.linalg.LinAlgError) as exc:
+            if not _covariance_not_positive_definite(exc):
+                raise
+            if not covar_raised:
+                min_covar *= 10.0
+                covar_raised = True
+                action = "raise_min_covar"
+            else:
+                halved = k // 2
+                if halved < 2:
+                    raise
+                k = halved
+                action = "halve_hdp_max_states"
+            retries.append(_retry_record(action, min_covar, k))
+            logger.warning(
+                "Sticky HDP-HMM covariance was not positive definite; "
+                "retrying with min_covar=%s at hdp_max_states=%s.",
+                min_covar,
+                k,
+            )
 
-    model = hmm.GaussianHMM(
-        n_components=k,
-        n_iter=int(hmm_n_iter),
-        covariance_type="full",
-        min_covar=1e-2,
-        init_params="mc",  # means + covars random; we supply sticky start/trans
-        params="stmc",
-        random_state=random_state,
-    )
-    model.startprob_ = startprob
-    model.transmat_ = transmat
-    model.fit(X)
     raw = model.predict(X)
 
     # Prune rare states
@@ -124,14 +204,24 @@ def sticky_hdp_hmm_predict_regimes(
 
     labels = utils._map_labels_to_ordered_integers(pruned)
     bkpts = utils._convert_labels_to_bkpts(labels)
-    return AlgoResults(bkpts=bkpts, labels=labels)
+    return AlgoResults(
+        bkpts=bkpts,
+        labels=labels,
+        params={
+            "hdp_retries": retries,
+            "hdp_min_covar": float(min_covar),
+            "hdp_max_states": int(k),
+        },
+    )
 
 
 def sticky_hdp_hmm_param_generator(params: dict):
     if "sticky_hdp_hmm" not in params["algo"].get("regime_detection_algorithm", []):
         return
     # regimes list may be present for other algos; HDP uses truncation level
-    max_states = params["algo"].get("hdp_max_states", params["algo"].get("regimes", [8]))
+    max_states = params["algo"].get(
+        "hdp_max_states", params["algo"].get("regimes", [8])
+    )
     for k in max_states:
         for kappa in params["algo"].get("sticky_kappa", [10.0]):
             for alpha in params["algo"].get("hdp_alpha", [1.0]):

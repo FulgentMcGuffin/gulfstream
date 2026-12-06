@@ -70,7 +70,7 @@ Ground rules for every item below:
 ## 4. Classical detectors
 
 - [ ] Sticky HDP-HMM must not crash at its default truncation (manual §11.5, item 22, *measured*)
-  - [ ] Wrap the fit in `sticky_hdp_hmm_predict_regimes`. On a non-positive-definite covariance error, raise `min_covar` tenfold and retry, then halve `hdp_max_states` and retry, down to 2 states. Record retries in the result params
+  - [x] Wrap the fit in `sticky_hdp_hmm_predict_regimes`. On a non-positive-definite covariance error, raise `min_covar` tenfold and retry, then halve `hdp_max_states` and retry, down to 2 states. Record retries in the result params (`_fit_truncated_hmm` / `_covariance_not_positive_definite` in `detectors/sticky_hdp_hmm.py`; first failure multiplies `min_covar` by 10 from 1e-2, later failures set `k = k // 2` down to 2 and then re-raise; `AlgoResults.params` stores `hdp_retries`, `hdp_min_covar`, and the fitted `hdp_max_states`. `run_classical_algo` copies those onto the case `algo` dict as `hdp_retries`, `hdp_min_covar`, and `hdp_max_states_fit`, leaving the requested truncation in `hdp_max_states`. `tests/detectors/test_sticky_hdp_retries.py`: k=8 NPD sequence is components [8, 8, 4] at covars 1e-2, 0.1, 0.1; a non-covariance `ValueError` is one attempt; giving up after [8, 8, 4, 2]; 5 passed. Gate `uv run pytest -x -q` 222 passed in 217.99s; `uv run mypy src` Success, 131 files)
   - [ ] Hold the transition matrix fixed at the sticky prior during EM when a new flag `hdp_fix_transitions: true` is set (default false keeps today's behaviour)
   - [ ] Test: on the Figure 11.1 fixture, 10 seeds with `hdp_max_states=8` all return a result (today 7 of 10 raise)
 

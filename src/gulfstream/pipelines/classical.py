@@ -39,7 +39,13 @@ def run_classical_algo(method: str, df: pl.DataFrame, params: dict) -> AlgoResul
     if not handler:
         raise ValueError(f"Unknown regime detection algorithm {method}.")
     res = handler(df, **params["algo"])
+    recorded = res.params
     res.params = params
+    if recorded and "hdp_retries" in recorded:
+        algo = params.setdefault("algo", {})
+        algo["hdp_retries"] = recorded["hdp_retries"]
+        algo["hdp_min_covar"] = recorded["hdp_min_covar"]
+        algo["hdp_max_states_fit"] = recorded["hdp_max_states"]
     return res
 
 
