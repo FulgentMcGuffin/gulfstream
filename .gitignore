@@ -28,8 +28,11 @@ shipready_results/**
 
 .ralph/
 
-# mex
-.mex/
+# mex (graph index and local scaffold stay out; architecture.md is project docs)
+.mex/*
+!.mex/context/
+.mex/context/*
+!.mex/context/architecture.md
 *mex_warnings.txt
 
 # Claude
