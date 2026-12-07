@@ -1,4 +1,8 @@
-"""Regime transition matrices from distances and explainability trees."""
+"""Regime transition matrices from distances, trees, and classical state labels.
+
+The distance and tree matrices are similarity heuristics (manual §15.5).
+A classical backend also gets an empirical matrix from ``state_labels``.
+"""
 from __future__ import annotations
 
 import logging
@@ -10,8 +14,14 @@ import polars as pl
 from sklearn.tree import DecisionTreeClassifier
 
 from gulfstream.common import plotting, utils
+from gulfstream.common.options import DetectionBackend
+from gulfstream.common.results import SegmentResults
 
 logger = logging.getLogger(__name__)
+
+DISTANCE_SIMILARITY_TITLE = "Distance-similarity matrix"
+TREE_LEAF_MASS_TITLE = "Tree leaf-mass matrix"
+EMPIRICAL_TRANSITION_TITLE = "Empirical transition matrix"
 
 
 def generate_distance_based_transition_probabilities(
@@ -74,6 +84,82 @@ def generate_tree_based_transition_probabilities(
     return pl.DataFrame(data)
 
 
+def empirical_transition_probabilities(state_labels: list[int]) -> pl.DataFrame:
+    """Row-stochastic counts of consecutive ``state_labels``.
+
+    Columns are the state ids, in ascending order, and each row is that
+    state's next-label distribution, including stays. A state that never
+    has a successor keeps a unit self-transition so every row sums to 1.
+    """
+    labels = np.asarray(state_labels, dtype=int)
+    if labels.size < 2:
+        return pl.DataFrame()
+    states = np.unique(labels)
+    left = np.searchsorted(states, labels[:-1])
+    right = np.searchsorted(states, labels[1:])
+    counts = np.zeros((states.size, states.size), dtype=float)
+    np.add.at(counts, (left, right), 1.0)
+    row_sums = counts.sum(axis=1, keepdims=True)
+    empty = row_sums[:, 0] == 0.0
+    probs = np.divide(
+        counts, row_sums, out=np.zeros_like(counts), where=row_sums > 0.0
+    )
+    if empty.any():
+        idx = np.flatnonzero(empty)
+        probs[idx, idx] = 1.0
+    cols = [str(int(state)) for state in states]
+    return pl.DataFrame({col: probs[:, i] for i, col in enumerate(cols)})
+
+
+def _backend_is_classical(params: dict) -> bool:
+    """True when this case, or the pipeline params it was cut from, is classical.
+
+    ``classical_process_cases`` stores the full config on ``_pipeline_params``
+    and puts dimred fields on ``algo``, so the backend flag may live on either.
+    """
+    sources: list[dict] = [params]
+    pipeline = params.get("_pipeline_params")
+    if isinstance(pipeline, dict):
+        sources.append(pipeline)
+    for source in sources:
+        backends = (source.get("algo") or {}).get("detection_backend") or []
+        if isinstance(backends, str):
+            backends = [backends]
+        if any(str(item) == DetectionBackend.CLASSICAL for item in backends):
+            return True
+    return False
+
+
+def _write_empirical_transition(
+    df: pl.DataFrame,
+    params: dict,
+    res: SegmentResults | None,
+    *,
+    img_dir: str | None,
+    mode: str,
+) -> None:
+    if res is None or not res.state_labels or not _backend_is_classical(params):
+        return
+    if len(res.state_labels) != df.height:
+        logger.info(
+            "state_labels length %s != series length %s; skipping empirical transitions.",
+            len(res.state_labels),
+            df.height,
+        )
+        return
+    mat = empirical_transition_probabilities(res.state_labels)
+    if mat.height == 0:
+        return
+    _draw_transition(
+        mat,
+        title=EMPIRICAL_TRANSITION_TITLE,
+        gallery_key="transition_empirical",
+        img_dir=img_dir,
+        mode=mode,
+    )
+    params.setdefault("_transitions", {})["empirical"] = mat
+
+
 def _draw_transition(
     mat: pl.DataFrame,
     *,
@@ -107,10 +193,11 @@ def _draw_transition(
 def produce_transition_matrices(
     df: pl.DataFrame,
     params: dict,
+    res: SegmentResults | None = None,
     *,
     gamma: float = 1.0,
 ) -> None:
-    """Write distance- and tree-based transition heatmaps using cached insights."""
+    """Write similarity, leaf-mass, and classical empirical transition heatmaps."""
     metrics = params.get("metrics", {})
     mode = metrics.get("mode", "write")
     img_dir = metrics.get("image_dir") or metrics.get("dir")
@@ -120,7 +207,7 @@ def produce_transition_matrices(
         t_dist = generate_distance_based_transition_probabilities(dist, gamma=gamma)
         _draw_transition(
             t_dist,
-            title="Distance-based regime transitions",
+            title=DISTANCE_SIMILARITY_TITLE,
             gallery_key="transition_distance",
             img_dir=img_dir,
             mode=mode,
@@ -132,9 +219,11 @@ def produce_transition_matrices(
         t_tree = generate_tree_based_transition_probabilities(shallow)
         _draw_transition(
             t_tree,
-            title="Tree-based regime transitions (shallow)",
+            title=TREE_LEAF_MASS_TITLE,
             gallery_key="transition_tree",
             img_dir=img_dir,
             mode=mode,
         )
         params.setdefault("_transitions", {})["tree"] = t_tree
+
+    _write_empirical_transition(df, params, res, img_dir=img_dir, mode=mode)

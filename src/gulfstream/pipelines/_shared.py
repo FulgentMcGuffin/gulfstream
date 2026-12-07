@@ -113,7 +113,7 @@ def produce_all_metrics(df: pl.DataFrame, res: SegmentResults, params: dict) -> 
         )
         bkpt_trees.build_and_plot_bkpt_trees(df, params, res, unproc_res=None)
         explainability_tools.produce_all_explainability_tools(df, params, res)
-        transition_matrices.produce_transition_matrices(df, params)
+        transition_matrices.produce_transition_matrices(df, params, res)
 
     write_exports_and_events(df, res, params)
     return res

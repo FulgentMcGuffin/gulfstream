@@ -18,7 +18,7 @@ One of the results of this is the identification of stable regimes alongside the
 | | | |
 |:---:|:---:|:---:|
 | ![Shallow explainability tree](resources/images/03_shallow_exp_tree.png) | ![Mahalanobis distance matrix](resources/images/31_mahalanobis_matrix.png) | ![Transition distances](resources/images/32_transition_distance.png) |
-| *Shallow explainability tree* | *Regime pairwise Mahalanobis distance* | *Distance-based regime transitions* |
+| *Shallow explainability tree* | *Regime pairwise Mahalanobis distance* | *Distance-similarity matrix* |
 
 <p align="center">
   <img src="resources/images/pca_regimes.png" alt="Graph 1 PCA regime plot" width="100%">
@@ -763,6 +763,8 @@ These limits are discussed in `Gulfstream-Manual.pdf`, Chapter 18, and in the ma
 **Autocorrelation** (manual §8.6). The default `test.permutation.scheme: iid` shuffles rows. On a persistent series that shuffle breaks the dependence, so a permutation test can reject a true null. `scheme: block` with `block_length: auto` uses circular blocks of length `ceil((1 + rho) / (1 - rho))`, clipped to `[1, n/4]`, where `rho` is the lag-1 autocorrelation of the first pooled column. Hotelling T² and KS-PCA do not use this null.
 
 **Selection bias** (manual §8.6). `find_and_test_bkpts` nominates the search's own best split and tests that split on the same rows. `test.multiple_testing: bh` (Benjamini–Hochberg via `fdr_control_breakpoints`) only filters that list: a candidate the search did not already accept is not promoted, and BH does not remove the bias from testing the chosen split. Sample splitting is not implemented. The default `none` keeps each candidate's own decision.
+
+**Regime transition plots** (manual §15.5). The distance and tree galleries are similarity heuristics, titled "Distance-similarity matrix" (`exp(-gamma * distance)`, rows normalised) and "Tree leaf-mass matrix" (the shallow-tree leaf-mass distribution repeated on every row). A classical run that carries `state_labels` also writes an empirical transition matrix: consecutive label counts, including stays, row-normalised. A state with no successor keeps a unit self-transition so every row sums to 1. The kernel path leaves `state_labels` unset and does not write that matrix.
 
 **Permutation floor** (manual §8.3). A permutation p-value cannot be smaller than `1 / (N + 1)`. `test.n_permutations: null` uses 50 (100 for `mmd_perm`) and raises that count so the floor is strictly below `significance_level`; with `multiple_testing: bh` the unset count is raised further so the floor is at most `alpha / M`. An explicit count is not raised. When that count leaves the floor at or above alpha, a warning is logged once per test, count, and alpha. Robustness and uncertainty drop a `significance_level` perturbation that no configured permutation test can attain. Hotelling T² and KS-PCA ignore the count.
 

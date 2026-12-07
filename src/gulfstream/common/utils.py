@@ -146,6 +146,7 @@ def img_gallery_filename(name: str, **kwargs) -> str:
         "unproc_tree": f"/40_unproc_bkpt_tree{IMG_EXT}",
         "transition_distance": f"/32_transition_distance{IMG_EXT}",
         "transition_tree": f"/33_transition_tree{IMG_EXT}",
+        "transition_empirical": f"/36_transition_empirical{IMG_EXT}",
         "persistence_summary": f"/34_persistence_summary{IMG_EXT}",
         "stability_summary": f"/35_stability_summary{IMG_EXT}",
         "shallow_exp_tree": f"/03_shallow_exp_tree{IMG_EXT}",
