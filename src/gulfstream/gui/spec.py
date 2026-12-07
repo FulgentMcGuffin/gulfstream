@@ -524,7 +524,10 @@ _ALGO: list[FieldSpec] = [
         group="Method options",
         depends_on="algo.dimred",
         depends_value="nelson_siegel",
-        help="Decay parameter controlling where the curvature factor peaks.",
+        help=(
+            "Decay per year (default 0.7308). Maturities are parsed in years. "
+            "0.0609 is the per-month Diebold–Li value."
+        ),
     ),
     _spec(
         "algo.ns_maturities",

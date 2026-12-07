@@ -154,7 +154,7 @@ Dimred options for Graph 1 / Graph 2 configs:
 | `tft`                                            | TFT attention-vector embeddings (`rank` = hidden size)     |
 
 
-TFT needs `lightning` and `pytorch-forecasting` (both installed); Model-based dimred methods read `algo.regimes` where relevant — HDBSCAN, OPTICS, Wasserstein, and ruptures-pelt can omit it; TFT uses `rank`. Curve-oriented methods: `nelson_siegel` / `fpca` / `dynamic_factor` treat feature columns as an ordered tenor grid when possible. Post-information regime clustering is controlled by `metrics.regime_cluster_algorithms` (`kmeans`, `hdbscan`, or `optics`; default `kmeans`).
+TFT needs `lightning` and `pytorch-forecasting` (both installed); Model-based dimred methods read `algo.regimes` where relevant — HDBSCAN, OPTICS, Wasserstein, and ruptures-pelt can omit it; TFT uses `rank`. Curve-oriented methods: `nelson_siegel` / `fpca` / `dynamic_factor` treat feature columns as an ordered tenor grid when possible. `algo.ns_lambda` defaults to 0.7308 per year (`_nelson_siegel_dimred`, and `config/graph1/graph1_nelson_siegel_dimred.yaml`). Nelson–Siegel parses column names as maturities in years (`Y002p0`, `10Y`, `2.5y`); names that do not parse become 1..p years. 0.0609 is the per-month Diebold–Li value; use it only when the maturity grid is in months. An omitted or empty `ns_lambda` grid uses 0.7308. Post-information regime clustering is controlled by `metrics.regime_cluster_algorithms` (`kmeans`, `hdbscan`, or `optics`; default `kmeans`).
 
 ```bash
 # Graph 1 with model-based dimred

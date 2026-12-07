@@ -1,8 +1,11 @@
 """Nelson–Siegel factor dimred for curve-like panels.
 
 Fits level / slope / curvature (β0, β1, β2) per date by OLS on a fixed λ,
-treating feature columns as ordered maturities. Useful for yield / FX tenor
-panels; for generic features, maturities default to 1..p.
+treating feature columns as ordered maturities in years. Column names such as
+``Y002p0``, ``10Y``, and ``2.5y`` are parsed as years; columns that do not
+parse become 1..p years. The default λ is 0.7308 per year. 0.0609 is the
+per-month Diebold–Li value (0.7308 / 12); use it only when the maturity grid
+is in months.
 """
 from __future__ import annotations
 
@@ -18,6 +21,9 @@ from gulfstream.common.results import DimredResults
 from gulfstream.dimred.classical import _common as common
 
 logger = logging.getLogger(__name__)
+
+# 12 × 0.0609, the per-month Diebold–Li decay, so curvature peaks in years.
+_YEARLY_NS_LAMBDA = 0.7308
 
 
 def _parse_maturity_years(name: str) -> float | None:
@@ -63,7 +69,7 @@ def _ns_loadings(tau: np.ndarray, lam: float) -> np.ndarray:
 def _nelson_siegel_dimred(
     df: pl.DataFrame,
     *,
-    ns_lambda: float = 0.0609,
+    ns_lambda: float = _YEARLY_NS_LAMBDA,
     ns_maturities: list[float] | None = None,
     **kwargs,
 ) -> DimredResults:
@@ -101,7 +107,8 @@ def _nelson_siegel_generator(df: pl.DataFrame, params: dict):
         maturities = [float(x) for x in mats]
     else:
         maturities = None
-    for lam in params["algo"].get("ns_lambda", [0.0609]):
+    lambdas = params["algo"].get("ns_lambda") or [_YEARLY_NS_LAMBDA]
+    for lam in lambdas:
         try:
             yield _nelson_siegel_dimred(
                 df, ns_lambda=float(lam), ns_maturities=maturities
