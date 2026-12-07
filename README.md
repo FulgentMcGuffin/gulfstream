@@ -351,7 +351,7 @@ Example configs: `config/graph2/full_graph2.yaml` (default L2), `graph2_score_di
 | Heatmap      | Score which features / regimes look poorly explained under `score_method`.                  |
 | Select       | Decide *where* and *on which columns* to spend another detection pass.                      |
 | Slice detect | Reuse Graph 1 core on the selected time slice and feature subset only.                      |
-| Merge        | Attach the slice hierarchy with local indices, shift bkpts/stats to global time, then loop. |
+| Merge        | Attach the slice hierarchy: shift indices to global time and add the deeper bounding break's level (0 at a series end) to each local level. Shift bkpts/stats the same way, then loop. |
 
 
 Final results are built from the **merged** `processed_bkpts`, not the seed list. The driver then writes optional Excel/report output, runs `produce_all_metrics`, and generates an HTML gallery.

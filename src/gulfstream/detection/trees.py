@@ -2,6 +2,7 @@
 
 NetworkX graph layout stays on matplotlib; statistical gallery plots use plotnine.
 """
+
 from __future__ import annotations
 
 import logging
@@ -15,11 +16,25 @@ import matplotlib.pyplot as plt
 import networkx as nx
 import polars as pl
 
-from gulfstream.detection import time_index as bkpt_timeindexing_conversions
 from gulfstream.common import utils
 from gulfstream.common.results import SegmentResults
+from gulfstream.detection import time_index as bkpt_timeindexing_conversions
 
 logger = logging.getLogger(__name__)
+
+
+def _bound_level(bkpt_index_dict: dict, index: int) -> int:
+    """Level of the break at ``index``, or 0 when that bound is a series end.
+
+    A series end is not a breakpoint: index 0, or any index absent from the
+    tree (the open tail's ``end`` equals the series length).
+    """
+    if int(index) == 0:
+        return 0
+    for key, level in bkpt_index_dict.items():
+        if int(key) == int(index):
+            return int(level)
+    return 0
 
 
 def attach_retrain_tree(
@@ -31,13 +46,20 @@ def attach_retrain_tree(
     """Merge a **local** (slice-relative) hierarchy into the global tree.
 
     Offsets local keys by ``start`` and keeps only breakpoints strictly inside
-    ``[start, end)``. Callers must pass unshifted hierarchy from the slice run.
+    ``[start, end)``. Each stored level is ``parent_level + local_level``,
+    where ``parent_level`` is the larger level of the two breaks that bound
+    the slice (0 at a series end). Callers must pass unshifted hierarchy from
+    the slice run.
     """
     out = dict(bkpt_index_dict)
+    parent_level = max(
+        _bound_level(out, int(start)),
+        _bound_level(out, int(end)),
+    )
     for bkpt, level in hierarchy.items():
         global_bkpt = int(bkpt) + int(start)
         if start < global_bkpt < end:
-            out[global_bkpt] = int(level)
+            out[global_bkpt] = parent_level + int(level)
     return out
 
 
@@ -105,7 +127,9 @@ def _plot_tree(
     fig.tight_layout()
     if save and img_dir:
         os.makedirs(img_dir, exist_ok=True)
-        path = os.path.join(img_dir, utils.img_gallery_filename(gallery_key).lstrip("/"))
+        path = os.path.join(
+            img_dir, utils.img_gallery_filename(gallery_key).lstrip("/")
+        )
         fig.savefig(path, dpi=120)
         logger.info("Saved breakpoint tree to %s", path)
     if draw:
@@ -121,7 +145,9 @@ def _plot_tree(
         for b in sorted(hierarchy.keys()):
             date = dates[b] if 0 <= b < len(dates) else str(b)
             lines.append(f"{b}\t{date}\tlevel={hierarchy[b]}")
-        with open(os.path.join(img_dir, "bkpt_hierarchy.txt"), "w", encoding="utf-8") as f:
+        with open(
+            os.path.join(img_dir, "bkpt_hierarchy.txt"), "w", encoding="utf-8"
+        ) as f:
             f.write("\n".join(lines))
 
 
