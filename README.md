@@ -646,6 +646,8 @@ RFF and Nyström take their sampler seed from the first `algo.random_state`. Map
 
 `algo.num_mappings` (default `[1]`) draws that many RFF or Nyström maps. `find_and_test_bkpts` concatenates them column-wise for the ruptures search, so an ℓ2 cost is the sum of the per-mapping costs and the chosen split minimises the average. The bandwidth heuristic is computed on that concatenated slice. The two-sample test, including `mmd_ts` on `mapped_df_diffs[0]`, uses mapping 0 only. `raw` always emits one map. With `num_mappings: [1]` the search frame is that single map.
 
+`algo.regimes`, when set, is an upper bound on the kernel search: at most `regimes - 1` accepted breaks. The recursion keeps the lowest p-value and then the highest statistic, and stops once that many breaks are accepted. An empty or omitted list leaves the search uncapped, which is the default. `late_algo_param_combos` yields one case per listed count. A model-based dimred that already looped the same list (k-means, HMM, and the others whose rank method is `regimes`) is paired with its own count. Classical detectors still read `algo.regimes` as the state count.
+
 `majority_voting` drops a breakpoint when either neighbouring regime is shorter than `algo.min_regime_length`. The default `include_last_regime: [true]` keeps the last breakpoint when the only short piece is the open tail. `include_last_regime: [false]` drops that breakpoint when the tail is shorter than the minimum (a 10-row tail with `min_regime_length: 20` is removed). A tail that meets the minimum is kept either way. Interior short regimes are still dropped. `nopost_processing` leaves the detected breakpoints unchanged. `entropy`, `neighbor_comparison`, `interval_overlap`, `interval_overlap_efficient`, and `lag_interval` have no algorithm; `coerce_params` raises `ValueError` if a config names one.
 
 ```yaml
@@ -881,7 +883,7 @@ equity data.
 | Section | Stage | Wired into | Notes |
 | ------- | ----- | ---------- | ----- |
 | `zscore` | Regime-aware Mahalanobis z-vectors (`gulfstream.metrics.regime_zscores`) | `pipelines._shared.produce_all_metrics` | `method`: `pooled` (default) / `covariance_aware` / `mixture` / `mahalanobis_weights` |
-| `bkpt_selection` | Elbow / LASSO breakpoint-count learning (`gulfstream.detection.bkpt_selection`) | Top of `run_graph1` / `run_graph2`, before detection runs | Overrides `algo.regimes`; classical backend only (see caveat below) |
+| `bkpt_selection` | Elbow / LASSO breakpoint-count learning (`gulfstream.detection.bkpt_selection`) | Top of `run_graph1` / `run_graph2`, before detection runs | Overrides `algo.regimes`. Classical detectors use the count as the state count. Kernel search accepts at most `regimes - 1` breaks |
 | `forecast` | Post-regime forecasting (`gulfstream.forecast`) | `pipelines._shared.produce_all_metrics` | `method`: `xgboost` (single target) or `tcn` (all feature columns, `lightning.pytorch.LightningModule`) |
 
 
@@ -930,11 +932,10 @@ refined.forecast        # {"method": "xgboost", "metrics": {...}, "future": ndar
 does not carry `regime_zscores` / `forecast` by default — `bkpt_selection` is unaffected
 by this since it acts *before* detection runs.
 
-**Known gap:** `bkpt_selection` currently only reaches the **classical** backend
-(`algo.regimes`, read directly by `kmeans` / `hmm` / `ms_var` / …) — the kernel_ruptures
-backend's grid/case-param assembly doesn't thread a global breakpoint-count override
-through to `find_and_test_bkpts` (a pre-existing gap in that plumbing, unrelated to this
-feature).
+`bkpt_selection` writes the learned count into `algo.regimes` before detection.
+Classical detectors use it as the state count. Kernel search
+(`find_and_test_bkpts`) accepts at most `regimes - 1` breaks, in order of
+p-value then statistic, and stops the recursion there.
 
 New dependencies: `xgboost`, `pytorch-tcn`.
 

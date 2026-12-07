@@ -223,7 +223,12 @@ _ALGO: list[FieldSpec] = [
         group="Approach",
         tier=Tier.SIMPLE,
         minimum=1,
-        help="How many regimes the classical model should find. Leave empty to let the model decide.",
+        help=(
+            "How many regimes to find. Classical models use this as the state "
+            "count. Kernel search accepts at most one fewer breakpoint than "
+            "this, keeping the strongest splits. Leave empty for an uncapped "
+            "kernel search."
+        ),
     ),
     _spec(
         "algo.recursive_method",

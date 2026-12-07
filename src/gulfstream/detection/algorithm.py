@@ -103,11 +103,64 @@ def kernel_ruptures_generator(
 
 
 def late_algo_param_combos(params: dict) -> Iterator[dict]:
+    """Depth × search × regime-count grid for one kernel case.
+
+    An empty ``algo.regimes`` is omitted, so the default search stays
+    uncapped. Each listed count is one case. ``find_and_test_bkpts``
+    reads that count as a cap of ``regimes - 1`` accepted breaks.
+    """
     depths = params["algo"].get("depth", [1])
     search_methods = params["algo"].get("search_method", [SearchMethod.DYNP])
+    regimes = params["algo"].get("regimes") or [None]
+    if not isinstance(regimes, list):
+        regimes = [regimes]
+    if not regimes:
+        regimes = [None]
     for depth in depths:
         for search in search_methods:
-            yield {"depth": depth, "search_method": search}
+            for regime in regimes:
+                combo = {"depth": depth, "search_method": search}
+                if regime is not None:
+                    combo["regimes"] = int(regime)
+                yield combo
+
+
+def _dimred_regime_mismatch(dimred_algo: dict, late: dict) -> bool:
+    """True when a regime-based dimred draw does not match this sweep value.
+
+    K-means, HMM, and the other model-based reductions already loop
+    ``algo.regimes``. Pair each draw with its own count. A PCA draw has
+    no regime rank, so every sweep value runs.
+    """
+    if dimred_algo.get("rank_selection_method") != "regimes":
+        return False
+    rank = dimred_algo.get("rank")
+    if rank is None:
+        return False
+    late_regime = late.get("regimes")
+    if late_regime is None:
+        return False
+    return int(late_regime) != int(rank)
+
+
+def _accepted_break_cap(algo: dict) -> int | None:
+    """Maximum accepted breaks from ``algo.regimes``, or None when unset.
+
+    Regime count is one more than the number of breaks. An empty list
+    leaves the recursion uncapped. A list uses its first entry; the
+    grid yields one count per case.
+    """
+    raw = algo.get("regimes")
+    if raw is None or raw == []:
+        return None
+    if isinstance(raw, (list, tuple)):
+        if not raw:
+            return None
+        raw = raw[0]
+    count = int(raw)
+    if count < 1:
+        return None
+    return count - 1
 
 
 def _cost_and_params(kernel_params: dict) -> tuple[str, dict | None]:
@@ -340,6 +393,9 @@ def find_and_test_bkpts(
 
     Every frame in ``mapped_dfs`` is concatenated column-wise for the
     ruptures search. The accept/reject test uses the first mapping only.
+    When ``algo.regimes`` is set, accepted breaks stop at ``regimes - 1``,
+    taking the lowest p-value and then the highest statistic. An empty
+    list leaves the recursion uncapped.
     """
     depth = int(case_params["algo"].get("depth", 1))
     search_method = case_params["algo"].get("search_method", SearchMethod.DYNP)
@@ -386,9 +442,16 @@ def find_and_test_bkpts(
         n_bkps=recursive_n_bkps,
     )
 
-    def recurse(start: int, end: int, level: int) -> None:
+    def _evaluate_segment(
+        start: int, end: int, level: int
+    ) -> tuple[int, float, float] | None:
+        """Test candidates on ``[start, end)`` and return the best accept.
+
+        The best accept is the lowest p-value, then the highest statistic.
+        Rejects are recorded. The winner is not added to ``valid`` here.
+        """
         if level > depth or end - start < 30:
-            return
+            return None
         test_segment = frames.slice_rows(mapped, start, end)
         search_segment = frames.slice_rows(search, start, end)
         # γ is the heuristic on the concatenated search slice, not on the reduced frame.
@@ -402,7 +465,7 @@ def find_and_test_bkpts(
             n_bkps=recursive_n_bkps,
         )
         if not local:
-            return
+            return None
 
         # Full-series PELT can still return many candidates; subsample when needed.
         if recursive_n_bkps != 1 and len(local) > max_candidates:
@@ -469,12 +532,65 @@ def find_and_test_bkpts(
             elif not accept:
                 invalid.append(bkpt)
 
-        if best_bkpt is not None:
-            valid.append(best_bkpt)
-            recurse(start, best_bkpt, level + 1)
-            recurse(best_bkpt, end, level + 1)
+        if best_bkpt is None:
+            return None
+        return best_bkpt, best_pval, best_stat
 
-    recurse(0, n, 1)
+    def recurse(start: int, end: int, level: int) -> None:
+        found = _evaluate_segment(start, end, level)
+        if found is None:
+            return
+        bkpt, _pval, _stat = found
+        valid.append(bkpt)
+        recurse(start, bkpt, level + 1)
+        recurse(bkpt, end, level + 1)
+
+    def _search_capped(max_breaks: int) -> None:
+        """Accept up to ``max_breaks`` splits, lowest p-value then highest statistic.
+
+        The frontier holds the best accept of each open segment. Each step
+        takes the best of those and only then scores its two sides. Once
+        the cap is full the remaining frontier splits are rejected and
+        their children are not searched.
+        """
+        if max_breaks <= 0:
+            return
+        # (p-value, negative statistic, breakpoint, start, end, level)
+        frontier: list[tuple[float, float, int, int, int, int]] = []
+        seed = _evaluate_segment(0, n, 1)
+        if seed is None:
+            return
+        bkpt, pval, stat = seed
+        frontier.append((pval, -stat, bkpt, 0, n, 1))
+        while frontier and len(valid) < max_breaks:
+            frontier.sort()
+            pval, _neg_stat, bkpt, start, end, level = frontier.pop(0)
+            valid.append(bkpt)
+            if len(valid) >= max_breaks:
+                for leftover in frontier:
+                    invalid.append(leftover[2])
+                break
+            for child_start, child_end in ((start, bkpt), (bkpt, end)):
+                child = _evaluate_segment(child_start, child_end, level + 1)
+                if child is None:
+                    continue
+                child_bkpt, child_pval, child_stat = child
+                frontier.append(
+                    (
+                        child_pval,
+                        -child_stat,
+                        child_bkpt,
+                        child_start,
+                        child_end,
+                        level + 1,
+                    )
+                )
+
+    break_cap = _accepted_break_cap(case_params.get("algo", {}))
+    if break_cap is None:
+        recurse(0, n, 1)
+    else:
+        _search_capped(break_cap)
     if bkpt_stat_tests._multiple_testing_mode(case_params["test"]) == "bh":
         valid, invalid = _apply_bh(valid, invalid, tested, case_params["test"])
     valid = sorted(set(valid))

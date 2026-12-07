@@ -179,12 +179,12 @@ def apply_bkpt_selection(df: pl.DataFrame, params: dict) -> dict:
     unchanged when disabled, so default Graph 1 / Graph 2 execution is
     unaffected. When enabled, projects ``df`` to its leading principal
     component, learns a breakpoint count, and writes the resulting regime
-    count into ``algo.regimes`` — the knob the classical backend (kmeans,
-    HMM, MS-VAR, etc.) reads directly. This does not currently affect the
-    kernel_ruptures backend: its grid/case-param assembly does not thread a
-    global breakpoint-count override through to
-    :func:`gulfstream.detection.algorithm.find_and_test_bkpts` (a pre-existing
-    gap in the grid plumbing, unrelated to this feature).
+    count into ``algo.regimes``. Classical detectors (kmeans, HMM, MS-VAR,
+    and the rest) read that count as the number of states. The kernel
+    search reads it as a cap: ``find_and_test_bkpts`` accepts at most
+    ``regimes - 1`` breaks, lowest p-value then highest statistic, and
+    stops the recursion there. An empty ``algo.regimes`` leaves the
+    kernel search uncapped.
 
     Args:
         df: Feature frame Graph 1 / Graph 2 is about to run on.

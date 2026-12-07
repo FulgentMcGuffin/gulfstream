@@ -1,0 +1,142 @@
+"""Kernel search treats ``algo.regimes`` as a cap on accepted breaks."""
+
+from __future__ import annotations
+
+import numpy as np
+import polars as pl
+
+from gulfstream.detection.algorithm import (
+    _dimred_regime_mismatch,
+    find_and_test_bkpts,
+    late_algo_param_combos,
+)
+
+
+def _frame(n: int = 200) -> tuple[pl.DataFrame, list[str]]:
+    df = pl.DataFrame(
+        {
+            "date": [f"2020-01-{i:03d}" for i in range(n)],
+            "row": list(range(n)),
+            "f0": np.zeros(n),
+        }
+    )
+    return df, [str(i) for i in range(n)]
+
+
+def _case(*, regimes: list[int] | None) -> dict:
+    algo: dict = {
+        "depth": 2,
+        "search_method": "dynp",
+        "ruptures_kernel_params": {"kernel": "linear"},
+    }
+    if regimes is not None:
+        algo["regimes"] = regimes
+    return {
+        "test": {
+            "choice": "hotelling_t2",
+            "lag": {"method": "user_specified", "lag": 0},
+            "window": {"method": "user_specified", "window": 20},
+            "significance_level": 0.05,
+        },
+        "algo": algo,
+    }
+
+
+def _install_known_splits(monkeypatch) -> None:
+    """One midpoint candidate per segment, with fixed p-values.
+
+    Root split 100 has p=0.01. The left child 50 has p=0.04. The right
+    child 150 has p=0.001. A depth-first walk would keep 50 before 150.
+    """
+
+    def _midpoint(signal, *_args, **_kwargs):
+        return [int(signal.shape[0] // 2)]
+
+    def _fixed_test(df, bkpt, _test_params, **_kwargs):
+        absolute = int(df["row"][bkpt])
+        stat, pval = {
+            100: (5.0, 0.01),
+            50: (10.0, 0.04),
+            150: (1.0, 0.001),
+        }[absolute]
+        return stat, pval, True
+
+    monkeypatch.setattr(
+        "gulfstream.detection.algorithm.candidate_breakpoints",
+        _midpoint,
+    )
+    monkeypatch.setattr(
+        "gulfstream.detection.algorithm.bkpt_stat_tests.test_breakpoint",
+        _fixed_test,
+    )
+
+
+def test_unset_regimes_keeps_every_accepted_split(monkeypatch) -> None:
+    _install_known_splits(monkeypatch)
+    df, dates = _frame()
+    result = find_and_test_bkpts(df, [df], _case(regimes=None), dates)
+    assert result.bkpts == [50, 100, 150]
+
+
+def test_regimes_cap_keeps_lowest_p_then_stops(monkeypatch) -> None:
+    """``regimes`` 3 accepts at most 2 breaks, best p-value first.
+
+    After the root split, the right-hand p=0.001 is kept and the left-hand
+    p=0.04 is not, and the search does not continue past the cap.
+    """
+    _install_known_splits(monkeypatch)
+    df, dates = _frame()
+    result = find_and_test_bkpts(df, [df], _case(regimes=[3]), dates)
+    assert result.bkpts == [100, 150]
+    assert 50 in result.invalid_bkpts
+    assert 50 not in result.bkpts
+
+
+def test_two_regimes_accepts_only_the_root_split(monkeypatch) -> None:
+    _install_known_splits(monkeypatch)
+    df, dates = _frame()
+    result = find_and_test_bkpts(df, [df], _case(regimes=[2]), dates)
+    assert result.bkpts == [100]
+
+
+def test_one_regime_accepts_nothing(monkeypatch) -> None:
+    _install_known_splits(monkeypatch)
+    df, dates = _frame()
+    result = find_and_test_bkpts(df, [df], _case(regimes=[1]), dates)
+    assert result.bkpts == []
+
+
+def test_late_algo_param_combos_yields_each_regime_count() -> None:
+    combos = list(
+        late_algo_param_combos(
+            {
+                "algo": {
+                    "depth": [1],
+                    "search_method": ["dynp"],
+                    "regimes": [2, 4],
+                }
+            }
+        )
+    )
+    assert [combo["regimes"] for combo in combos] == [2, 4]
+
+
+def test_late_algo_param_combos_omits_an_empty_regime_list() -> None:
+    combos = list(
+        late_algo_param_combos({"algo": {"depth": [2], "search_method": ["dynp"]}})
+    )
+    assert len(combos) == 1
+    assert "regimes" not in combos[0]
+
+
+def test_dimred_regime_mismatch_skips_the_other_sweep_value() -> None:
+    """K-means already drew one regime count; don't cross it with the sweep."""
+    dimred = {"rank": 3, "rank_selection_method": "regimes"}
+    assert _dimred_regime_mismatch(dimred, {"regimes": 2}) is True
+    assert _dimred_regime_mismatch(dimred, {"regimes": 3}) is False
+    assert (
+        _dimred_regime_mismatch(
+            {"rank": 2, "rank_selection_method": "variance"}, {"regimes": 3}
+        )
+        is False
+    )

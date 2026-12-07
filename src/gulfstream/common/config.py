@@ -474,10 +474,8 @@ class BkptSelectionConfig(BaseModel):
     """Elbow / LASSO breakpoint-count learning, opt-in pre-processing (``bkpt_selection`` section).
 
     Disabled by default. When enabled, overrides ``algo.regimes`` before the
-    detection grid runs — reaches the classical backend (kmeans, HMM, MS-VAR,
-    etc.), which reads ``algo.regimes`` directly; the kernel_ruptures backend
-    does not currently thread a global breakpoint-count override through its
-    grid assembly, so this is a no-op there today. See
+    detection grid runs. Classical detectors read that count as the number
+    of states. Kernel search accepts at most ``regimes - 1`` breaks. See
     :mod:`gulfstream.detection.bkpt_selection`.
     """
 

@@ -130,6 +130,8 @@ def _process_cases(
         ):
             for test_params in bkpt_stat_tests.test_param_combos(params):
                 for late_algo_params in bkpt_algo.late_algo_param_combos(params):
+                    if bkpt_algo._dimred_regime_mismatch(algo_params, late_algo_params):
+                        continue
                     case_params = {
                         "test": test_params.copy(),
                         "algo": algo_params.copy(),
