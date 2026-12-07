@@ -81,6 +81,16 @@ def test_lasso_breakpoint_candidates_short_signal_returns_empty():
     assert lasso_breakpoint_candidates(np.array([1.0, 2.0]), k_max=5) == []
 
 
+def test_lasso_two_step_signal_candidates_near_60_and_140():
+    signal = np.zeros(200)
+    signal[60:] = 1.0
+    signal[140:] = 2.0
+    candidates = lasso_breakpoint_candidates(signal, k_max=2)
+    assert len(candidates) >= 2
+    assert abs(candidates[0] - 60) <= 3
+    assert abs(candidates[1] - 140) <= 3
+
+
 def test_select_breakpoint_count_finds_true_break_near_midpoint():
     signal = _two_regime_signal(n_per_regime=40)
     n = signal.shape[0]
