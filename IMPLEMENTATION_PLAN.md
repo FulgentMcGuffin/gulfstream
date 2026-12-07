@@ -130,9 +130,9 @@ Ground rules for every item below:
 
 ## 7. Graph 2
 
-- [ ] Seed breakpoints keep their statistics (item 26)
+- [x] Seed breakpoints keep their statistics (item 26)
   - [x] Let `seed_regimes_from_results` add optional `Stat` / `P Value` columns, and let `regimes_df_to_bkpts` read them into `bkpt_stats`. Fall back to `DEFAULT_STATS` only when absent (`seed_regimes_from_results` / `stat_pair` in `pipelines/graph2/seeding.py`; `regimes_df_to_bkpts` / `_row_stat_pair` in `detection/time_index.py`; `_targeted_retrain` passes `DEFAULT_STATS[test]` as `default_stat`. Columns are omitted when no kept breakpoint has a `(statistic, p-value)` pair. A row with both cells empty is a gap. `tests/pipelines/test_seed_stats.py`: n=8, breaks 3 and 6, stats `{3: (1.25, 0.0196)}` round-trips 1.25 and 0.0196 and fills break 6 with `(0.0, 1.0)`; empty stats omit the columns and return `{}` until `default_stat=(0.0, 1.0)` fills `{3: (0.0, 1.0)}`. File 4 passed in 12.63s. Gate `uv run pytest -x -q -m "not slow"` 280 passed, 12 deselected, 111.15s; `uv run mypy src` Success, 132 files)
-  - [ ] Test: `refine_regimes(df, cfg, seed=graph1_result)` returns the seed break with its Graph 1 p-value (manual §12.2 example: break 400, p 0.0196)
+  - [x] Test: `refine_regimes(df, cfg, seed=graph1_result)` returns the seed break with its Graph 1 p-value (manual §12.2 example: break 400, p 0.0196) (`tests/pipelines/test_seed_stats.py` `test_refine_regimes_returns_the_seed_break_with_its_graph1_p_value`: n=600, seed break 400 with `(1.25, 0.0196)`, `retrain.max_iter` 0 so the loop does not replace the seed pair, `metrics.mode` off. Returned bkpts `[400]` and the same pair. Isolated 12.45s. Gate `uv run pytest -x -q` 293 passed in 224.97s; `uv run mypy src` Success, 132 files)
 
 - [ ] Noise-relative threshold default (manual §12.5, item 26)
   - [ ] Add `retrain.threshold_mode: absolute | relative` (default `absolute` keeps today's behaviour). With `relative`, compare `max S` against `threshold × median(S)`. Ship `config/graph2/full_graph2.yaml` with `relative` and 1.25, and keep a commented absolute example
