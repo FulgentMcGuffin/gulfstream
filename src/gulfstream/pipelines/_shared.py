@@ -86,6 +86,17 @@ def write_exports_and_events(
     return res
 
 
+def copy_opt_in_stage_params(case_params: dict, params: dict) -> None:
+    """Copy ``zscore`` and ``forecast`` onto a grid case dict.
+
+    ``produce_all_metrics`` reads those sections from the dict it is given.
+    Graph 2 passes the full params. The Graph 1 grid builds a narrower case
+    dict, so the sections have to be copied or the enriched result omits them.
+    """
+    case_params["zscore"] = params.get("zscore") or {}
+    case_params["forecast"] = params.get("forecast") or {}
+
+
 def produce_all_metrics(df: pl.DataFrame, res: SegmentResults, params: dict) -> SegmentResults:
     # Enrich results even when plot=false so export/events see bkpt_ci etc.
     res = robustness.evaluate_robustness(df, params, res)

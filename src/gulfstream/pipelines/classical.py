@@ -179,6 +179,7 @@ def classical_process_cases(
         case_params: dict = {"algo": algo_params.copy()}
         case_params["algo"].update(method_params)
         case_params.update(misc_params)
+        case_params.pop("n_grid_cases", None)
         case_params["row"] = row
         case_params["test_num"] = test_num
         case_params.setdefault("test", params.get("test", {}))
@@ -222,12 +223,17 @@ def classical_process_cases(
             case_params["events"] = params.get("events") or {}
             case_params["_pipeline_params"] = params
             try:
-                from gulfstream.pipelines._shared import produce_all_metrics
+                from gulfstream.pipelines._shared import (
+                    copy_opt_in_stage_params,
+                    produce_all_metrics,
+                )
 
+                copy_opt_in_stage_params(case_params, params)
                 produce_all_metrics(df, processed, case_params)
             except Exception:
                 logger.exception("Full metrics failed; falling back to classical plot")
                 classical_produce_all_metrics(df, params, processed)
+            misc_params["n_grid_cases"] = misc_params.get("n_grid_cases", 0) + 1
     return row, test_num, last
 
 

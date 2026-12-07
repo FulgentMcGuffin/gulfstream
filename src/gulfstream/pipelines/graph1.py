@@ -26,6 +26,7 @@ from gulfstream.pipelines._shared import (
     _initialize_results_writer_and_dir,
     _initialize_test_sub_dir,
     _log_missing_columns,
+    copy_opt_in_stage_params,
     produce_all_metrics,
 )
 from gulfstream.pipelines.classical import classical_driver, uses_classical_backend
@@ -139,6 +140,7 @@ def _process_cases(
                     case_params["algo"].update(late_algo_params)
                     case_params["algo"].update(items[0])
                     case_params.update(misc_params)
+                    case_params.pop("n_grid_cases", None)
                     case_params["row"] = row
                     case_params["test_num"] = test_num
 
@@ -195,7 +197,9 @@ def _process_cases(
                         case_params["export"] = params.get("export") or {}
                         case_params["events"] = params.get("events") or {}
                         case_params["_pipeline_params"] = params
+                        copy_opt_in_stage_params(case_params, params)
                         produce_all_metrics(df, processed, case_params)
+                        misc_params["n_grid_cases"] = misc_params.get("n_grid_cases", 0) + 1
                         last_processed = processed
     return row, test_num, last_processed
 
@@ -234,9 +238,10 @@ def _main_driver(df: pl.DataFrame, params: dict, misc_params: dict):
 def run_graph1(df: pl.DataFrame, params: dict) -> SegmentResults | None:
     """Run Graph 1 on a user-supplied feature DF; return the last segmentation.
 
-    When the algo grid collapses to a single combo, the Hamilton single-pass
-    path is preferred for the returned result; the full grid driver still
-    writes artifacts for every combo.
+    A one-combination grid returns that combination's enriched result, so
+    enabled ``zscore`` and ``forecast`` are present. A wider grid still
+    returns the Hamilton single-pass result. The grid driver writes artifacts
+    for every combination either way.
     """
     try:
         params = coerce_params(params)
@@ -295,6 +300,7 @@ def run_graph1(df: pl.DataFrame, params: dict) -> SegmentResults | None:
             "template": template,
             "metrics": params["metrics"],
             "data_params": {},
+            "n_grid_cases": 0,
         }
         # Skip the full algo grid when streaming/panel owns the result (keeps smoke fast).
         if streaming_on or panel_on:
@@ -310,8 +316,11 @@ def run_graph1(df: pl.DataFrame, params: dict) -> SegmentResults | None:
                 last_result = produce_all_metrics(df, last_result, case_params)
         else:
             _tn, _row, grid_last = _main_driver(df, params, misc_params)
+            single_combo = misc_params.get("n_grid_cases") == 1
             if grid_last is not None and (
-                last_result is None or not list(last_result.bkpts or [])
+                single_combo
+                or last_result is None
+                or not list(last_result.bkpts or [])
             ):
                 last_result = grid_last
 

@@ -926,12 +926,11 @@ refined.regime_zscores  # {"method": "pooled", "z": ndarray, "row_scores": ndarr
 refined.forecast        # {"method": "xgboost", "metrics": {...}, "future": ndarray, ...}
 ```
 
-**Return-value caveat:** `zscore` / `forecast` only reach the object `refine_regimes()`
-(Graph 2) returns, or a result you enrich yourself via
-`gulfstream.pipelines._shared.produce_all_metrics(df, res, params)`. `detect_regimes()`
-(Graph 1) returns the deduped single-pass result rather than the grid-enriched one, so it
-does not carry `regime_zscores` / `forecast` by default — `bkpt_selection` is unaffected
-by this since it acts *before* detection runs.
+**Return value:** when the detection grid has exactly one combination,
+`detect_regimes()` returns that combination's result, so enabled `zscore` /
+`forecast` are set on it, the same fields `refine_regimes()` carries. A wider
+grid still returns the single-pass result, which does not carry those fields.
+`bkpt_selection` is unaffected, since it acts before detection runs.
 
 `bkpt_selection` writes the learned count into `algo.regimes` before detection.
 Classical detectors use it as the state count. Kernel search
