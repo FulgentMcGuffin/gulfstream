@@ -33,6 +33,27 @@ from gulfstream.pipelines.single_pass import run_single_segmentation_pair
 logger = logging.getLogger(__name__)
 
 
+def _exceeds_retrain_threshold(
+    loss_matrix: np.ndarray,
+    worst_index: tuple[int, int],
+    threshold: float,
+    mode: str,
+) -> bool:
+    """Whether the worst heatmap cell is still above the stop cutoff.
+
+    ``absolute`` compares that cell with ``threshold``. ``relative`` compares
+    it with ``threshold * median(S)``, where ``S`` is the heatmap.
+    """
+    max_s = float(loss_matrix[worst_index])
+    if mode == "relative":
+        return max_s > threshold * float(np.nanmedian(loss_matrix))
+    if mode == "absolute":
+        return max_s > threshold
+    raise ValueError(
+        f"Unknown retrain.threshold_mode {mode!r}. Use 'absolute' or 'relative'."
+    )
+
+
 def _test_choice(params: dict) -> str:
     choice = params.get("test", {}).get("choice")
     if isinstance(choice, list):
@@ -154,15 +175,20 @@ def _targeted_retrain(df_full: pl.DataFrame, params: dict) -> SegmentResults | N
             score_kwargs=score_kwargs,
         )
         collected_plots[f"retrain_iteration_{iters}"] = heatmap
-        worst_loss = float(loss_matrix[worst_index])
         num_worst_features = min(
             int(params["retrain"].get("num_worst_features", 5)), len(features)
         )
 
         if not interactive:
             threshold = float(params["retrain"]["threshold"])
+            threshold_mode = str(params["retrain"].get("threshold_mode", "absolute"))
             max_iter = int(params["retrain"]["max_iter"])
-            while worst_loss > threshold and iters < max_iter:
+            while (
+                _exceeds_retrain_threshold(
+                    loss_matrix, worst_index, threshold, threshold_mode
+                )
+                and iters < max_iter
+            ):
                 regime = int(worst_index[1])
                 k = min(num_worst_features, loss_matrix.shape[0])
                 worst_features_idx = np.argpartition(loss_matrix[:, regime], -k)[-k:]
@@ -216,7 +242,6 @@ def _targeted_retrain(df_full: pl.DataFrame, params: dict) -> SegmentResults | N
                     score_kwargs=score_kwargs,
                 )
                 collected_plots[f"retrain_iteration_{iters}"] = heatmap
-                worst_loss = float(loss_matrix[worst_index])
         else:
             quits = ["q", "quit", "exit", "stop"]
             regime_raw = _get_user_requested_regime(processed_bkpts, int(worst_index[1]))

@@ -242,6 +242,18 @@ class RegimeClusterAlgorithm(StrEnum):
     OPTICS = "optics"
 
 
+class RetrainThresholdMode(StrEnum):
+    """How Graph 2 compares the heatmap to ``retrain.threshold``.
+
+    ``absolute`` stops when the worst cell is at or below ``threshold``
+    (score units). ``relative`` stops when that cell is at or below
+    ``threshold`` times the median cell.
+    """
+
+    ABSOLUTE = "absolute"
+    RELATIVE = "relative"
+
+
 class RetrainScoreMethod(StrEnum):
     """Graph 2 feature×regime retrain heatmap scorers (``retrain.score_method``)."""
 

@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from gulfstream.common.options import (
     BkptSelectionMethod,
+    BootstrapScheme,
     ClassicalDetector,
     DetectionBackend,
     DimredMethod,
@@ -26,7 +27,6 @@ from gulfstream.common.options import (
     ForecastMethod,
     MetricsMode,
     MsVarMethod,
-    BootstrapScheme,
     MultipleTesting,
     PermutationScheme,
     PostProcessing,
@@ -34,6 +34,7 @@ from gulfstream.common.options import (
     RecursiveMethod,
     RegimeClusterAlgorithm,
     RetrainScoreMethod,
+    RetrainThresholdMode,
     SearchMethod,
     SourceType,
     StatTest,
@@ -1655,6 +1656,18 @@ _RETRAIN: list[FieldSpec] = [
         help="Extra arguments for the chosen scorer. Usually empty.",
     ),
     _spec(
+        "retrain.threshold_mode",
+        "How to read the stop score",
+        kind=FieldKind.ENUM,
+        enum=RetrainThresholdMode,
+        page=Page.REFINEMENT,
+        group="Refinement",
+        tier=Tier.SIMPLE,
+        help="Fixed cutoff compares the worst heatmap cell with the number below, "
+        "in that score's units. Multiple of the median compares it with that "
+        "number times the median cell, so the cutoff scales with the heatmap.",
+    ),
+    _spec(
         "retrain.threshold",
         "Stop when score falls below",
         kind=FieldKind.FLOAT,
@@ -1663,8 +1676,10 @@ _RETRAIN: list[FieldSpec] = [
         tier=Tier.SIMPLE,
         minimum=0.0,
         decimals=6,
-        help="Refinement stops once the worst regime scores below this. "
-        "Units follow the ranking method above.",
+        help="With a fixed cutoff, refinement stops once the worst cell is at or "
+        "below this number (units follow the ranking method). With a multiple "
+        "of the median, it stops once the worst cell is at or below this many "
+        "times the median cell.",
     ),
     _spec(
         "retrain.max_iter",

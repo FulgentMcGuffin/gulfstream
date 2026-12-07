@@ -25,6 +25,7 @@ from gulfstream.common.options import (
     RankSelection,
     RecursiveMethod,
     RetrainScoreMethod,
+    RetrainThresholdMode,
     SearchMethod,
     StatTest,
 )
@@ -81,6 +82,7 @@ _RETRAIN: dict[str, Any] = {
     "num_worst_features": 5,
     "score_method": str(RetrainScoreMethod.MSE_TO_MEAN),
     "score": {},
+    "threshold_mode": str(RetrainThresholdMode.ABSOLUTE),
     "threshold": 0.01,
     "max_iter": 10,
 }

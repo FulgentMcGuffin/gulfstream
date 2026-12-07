@@ -75,9 +75,12 @@ retrain:
   features: ["__auto__"]
   num_worst_features: 5
   # Feature×regime heatmap used to pick the next slice (default = classical L2).
-  # Threshold is in the chosen score's units — retune when switching methods.
+  # absolute compares max S with `threshold` in score units — retune when switching methods.
+  # threshold_mode: absolute
+  # threshold: 0.01
   score_method: mse_to_mean
   score: {}
-  threshold: 0.01
+  threshold_mode: relative
+  threshold: 1.25
   max_iter: 10
   regimes_df: null

@@ -309,13 +309,13 @@ flowchart LR
 
 
 
-In **auto mode** (`retrain.interactive: false`), the loop continues while the maximum heatmap cell exceeds `threshold` and `iters < max_iter`. Each iteration picks the worst regime and its top-`num_worst_features`, reruns detection on that slice, merges the result, and refreshes the heatmap. The loop stops early if a slice yields no new breakpoints.
+In **auto mode** (`retrain.interactive: false`), the loop continues while the worst heatmap cell exceeds the stop rule and `iters < max_iter`. `retrain.threshold_mode` defaults to `absolute`: stop when that cell is at or below `retrain.threshold` (score units). `relative` stops when it is at or below `threshold × median(S)`, where `S` is the heatmap, so the cutoff scales with the scores. `config/graph2/full_graph2.yaml` ships `relative` and `1.25`; the commented block above those keys is the previous absolute cutoff. Each iteration picks the worst regime and its top-`num_worst_features`, reruns detection on that slice, merges the result, and refreshes the heatmap. The loop stops early if a slice yields no new breakpoints.
 
 In **interactive mode** (`retrain.interactive: true`), the same steps run, but you choose the regime and features from stdin. Type `q`, `quit`, `exit`, or `stop` to finish.
 
 #### Retrain score methods (`retrain.score_method`)
 
-The heatmap is a pluggable **feature × regime** score (higher = refine first). Default `mse_to_mean` is the classical L2-to-regime-mean matrix. `threshold` **is in the chosen score’s units** — retune when switching methods. Method-specific knobs go under `retrain.score`.
+The heatmap is a pluggable **feature × regime** score (higher = refine first). Default `mse_to_mean` is the classical L2-to-regime-mean matrix. Under `threshold_mode: absolute`, `threshold` **is in the chosen score’s units** — retune when switching methods. Method-specific knobs go under `retrain.score`.
 
 
 | `score_method`          | Measures                                          | Good for                             |
@@ -334,6 +334,7 @@ The heatmap is a pluggable **feature × regime** score (higher = refine first). 
 retrain:
   score_method: mse_on_diff
   score: { diff_order: 1 }
+  threshold_mode: absolute   # or relative (threshold × median cell)
   threshold: 0.01
   num_worst_features: 5
   max_iter: 10

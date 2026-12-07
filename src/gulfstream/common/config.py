@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from gulfstream.common.options import (
     BkptSelectionMethod,
+    BootstrapScheme,
     ClassicalDetector,
     DetectionBackend,
     DimredMethod,
@@ -25,7 +26,6 @@ from gulfstream.common.options import (
     HyperparamMethod,
     MetricsMode,
     MsVarMethod,
-    BootstrapScheme,
     MultipleTesting,
     PermutationScheme,
     PostProcessing,
@@ -33,12 +33,12 @@ from gulfstream.common.options import (
     RecursiveMethod,
     RegimeClusterAlgorithm,
     RetrainScoreMethod,
+    RetrainThresholdMode,
     SearchMethod,
     StatTest,
     VolLabeling,
     ZScoreMethod,
 )
-
 
 #: Sentinel meaning "pick sensible columns once the data is loaded".
 AUTO_FEATURES = "__auto__"
@@ -533,6 +533,8 @@ class RetrainConfig(BaseModel):
         default_factory=lambda: ["__auto__"]
     )
     num_worst_features: int = 5
+    # absolute: max S > threshold. relative: max S > threshold * median(S).
+    threshold_mode: RetrainThresholdMode = RetrainThresholdMode.ABSOLUTE
     threshold: float = 0.01
     max_iter: int = 10
     regimes_df: Any = None
