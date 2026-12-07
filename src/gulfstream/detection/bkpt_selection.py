@@ -21,6 +21,10 @@ from gulfstream.common import frames
 logger = logging.getLogger(__name__)
 
 DEFAULT_NU = 0.05
+# Prefix columns of the step design are collinear, so LARS leaves roundoff
+# coefficients on the path. An entry is a coefficient above this fraction of
+# the largest magnitude on the path.
+_LARS_ENTRY_SCALE = 1e-8
 
 
 def segment_l2_cost(signal: np.ndarray, bkpts: list[int]) -> float:
@@ -97,18 +101,30 @@ def lasso_breakpoint_candidates(signal: np.ndarray, k_max: int = 10) -> list[int
         k_max: Maximum number of candidate breakpoints to return.
 
     Returns:
-        Sorted candidate breakpoint indices, length at most ``k_max``.
+        Candidate breakpoint indices in the order their columns first enter
+        the LARS path, length at most ``k_max``. Column ``n - 1`` is the
+        all-ones level and is omitted.
     """
     from sklearn.linear_model import lars_path
 
     x = np.asarray(signal, dtype=float).ravel()
     n = x.shape[0]
-    if n < 3:
+    if n < 3 or k_max < 1:
         return []
     design = np.triu(np.ones((n, n)))
     _, _, coefs = lars_path(design, x, method="lasso")
-    active = np.flatnonzero(np.any(coefs != 0, axis=1))
-    return sorted({int(i) for i in active})[:k_max]
+    scale = float(np.max(np.abs(coefs)))
+    if scale == 0.0:
+        return []
+    entered = np.abs(coefs) > _LARS_ENTRY_SCALE * scale
+    present = entered.any(axis=1)
+    present[n - 1] = False
+    entered_at = np.flatnonzero(present)
+    if entered_at.size == 0:
+        return []
+    first_step = np.argmax(entered, axis=1)
+    order = entered_at[np.argsort(first_step[entered_at], kind="stable")]
+    return [int(i) for i in order[: int(k_max)]]
 
 
 def select_breakpoint_count(

@@ -70,8 +70,11 @@ def test_elbow_breakpoint_count_rejects_empty_input():
 def test_lasso_breakpoint_candidates_returns_bounded_nonempty_set():
     signal = _two_regime_signal()
     candidates = lasso_breakpoint_candidates(signal, k_max=5)
+    n = signal.shape[0]
     assert 0 < len(candidates) <= 5
-    assert candidates == sorted(candidates)
+    assert len(candidates) == len(set(candidates))
+    assert all(0 <= b < n - 1 for b in candidates)
+    assert abs(candidates[0] - n // 2) <= 3
 
 
 def test_lasso_breakpoint_candidates_short_signal_returns_empty():
