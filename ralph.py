@@ -17,12 +17,19 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path.cwd()
 STATE = ROOT / ".ralph"
 STOP = STATE / "STOP"
 PLAN = ROOT / "IMPLEMENTATION_PLAN.md"
+
+
+def emit(msg: str) -> None:
+    """Print one loop message, prefixed with the local time."""
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    print(f"{stamp} {msg}", flush=True)
 
 
 def sh(cmd: list[str] | str, **kw) -> subprocess.CompletedProcess:
@@ -104,7 +111,7 @@ def run_iteration(i: int, agent: str, a: argparse.Namespace) -> tuple[int, float
                 pass
             if time.monotonic() > deadline:
                 p.kill()
-                print(f"[{i}] iteration timeout")
+                emit(f"[{i}] iteration timeout")
                 break
         rc = p.wait()
     return rc, cost, model
@@ -143,7 +150,7 @@ def main() -> int:
 
     for i in range(1, a.max_iters + 1):
         if STOP.exists():
-            print("STOP file present")
+            emit("STOP file present")
             return 130
         agent = agents[(i - 1) % len(agents)]
         before = head()
@@ -159,20 +166,20 @@ def main() -> int:
         stalls = 0 if progressed else stalls + 1
         ok = gate(a.gate)
         left = open_items()
-        print(f"[{i}] {agent} model={model} rc={rc} {time.monotonic() - t0:.0f}s "
-              f"${cost:.2f} (total ${spent:.2f}) progressed={progressed} "
-              f"gate={'ok' if ok else 'FAIL'} open={left}")
+        emit(f"[{i}] {agent} model={model} rc={rc} {time.monotonic() - t0:.0f}s "
+             f"${cost:.2f} (total ${spent:.2f}) progressed={progressed} "
+             f"gate={'ok' if ok else 'FAIL'} open={left}")
 
         if left == 0 and ok:
-            print("DONE: plan empty and gate green")
+            emit("DONE: plan empty and gate green")
             return 0
         if stalls >= a.stall_limit:
-            print(f"STALLED: no commits for {stalls} iterations")
+            emit(f"STALLED: no commits for {stalls} iterations")
             return 2
         if spent > a.max_cost:
-            print("BUDGET exceeded")
+            emit("BUDGET exceeded")
             return 3
-    print("max iterations reached")
+    emit("max iterations reached")
     return 1
 
 
