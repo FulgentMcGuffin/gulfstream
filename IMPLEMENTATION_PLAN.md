@@ -148,9 +148,9 @@ Ground rules for every item below:
 
 ## 8. API and documentation
 
-- [ ] `detect_regimes` result and the grid (item 15)
+- [x] `detect_regimes` result and the grid (item 15)
   - [x] Return the grid-enriched result (with `regime_zscores` / `forecast` when enabled) when the grid has exactly one combination, so `detect_regimes` and `refine_regimes` carry the same opt-in fields (`copy_opt_in_stage_params` in `pipelines/_shared.py` copies `zscore` and `forecast` onto the case dict before `produce_all_metrics` in `_process_cases` and `classical_process_cases`; `run_graph1` returns that result when `misc_params["n_grid_cases"]` is 1, and a wider grid still returns the single-pass result. `tests/pipelines/test_detect_regimes_zscore.py` `test_detect_regimes_single_combo_sets_regime_zscores`: seed 0, n=80, `f0` and `f1` `+= 4` from row 40, raw dimred, raw map, linear cost, depth 1, dynp, Hotelling T² window 15, `nopost_processing`; bkpts `[40]`, `regime_zscores` method `pooled`, `z` shape `(80, 2)`; isolated 12.16s. README return-value paragraph. Gate `uv run pytest -x -q` 306 passed in 225.16s; `uv run mypy src` Success, 132 source files)
-  - [ ] Test: with `zscore.enabled`, `detect_regimes` on a single-combination config returns a result whose `regime_zscores` is set
+  - [x] Test: with `zscore.enabled`, `detect_regimes` on a single-combination config returns a result whose `regime_zscores` is set (`tests/pipelines/test_detect_regimes_zscore.py` `test_detect_regimes_single_combo_sets_regime_zscores` was already in the tree from the previous leaf: `zscore.enabled` true, method `pooled`, single kernel combo; `detect_regimes` returns `regime_zscores` method `pooled` with `z` shape `(80, 2)`. Reconfirmed. Gate `uv run pytest -x -q` 306 passed in 225.52s; `uv run mypy src` Success, 132 source files)
 
 - [ ] Documentation drift (item 16)
   - [ ] Replace the root `CLAUDE.md` template placeholders with this project's name, one-line description, non-negotiables, and the commands listed in `AGENTS.md`
