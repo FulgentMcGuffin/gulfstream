@@ -12,6 +12,7 @@ from gulfstream.detection.bkpt_selection import (
     segment_l2_cost,
     select_breakpoint_count,
 )
+from gulfstream.pipelines.single_pass import run_single_segmentation
 
 
 def _two_regime_signal(n_per_regime: int = 40, gap: float = 10.0) -> np.ndarray:
@@ -126,3 +127,66 @@ def test_apply_bkpt_selection_overrides_regimes_when_enabled():
     assert out["algo"]["regimes"] == [2]
     assert out["bkpt_selection"]["suggested_regimes"] == 2
     assert out["bkpt_selection"]["suggested_breakpoints"] == 1
+
+
+def _four_break_frame() -> pl.DataFrame:
+    """Steps of +4 at rows 40, 80, 120, and 160. Seed 0, n=200."""
+    n = 200
+    rng = np.random.default_rng(0)
+    levels = np.zeros(n)
+    for bkpt in (40, 80, 120, 160):
+        levels[bkpt:] += 4.0
+    values = rng.normal(scale=0.15, size=(n, 2)) + levels[:, None]
+    start = date(2020, 1, 1)
+    return pl.DataFrame(
+        {
+            "date": pl.date_range(start, start + timedelta(days=n - 1), eager=True),
+            "f0": values[:, 0],
+            "f1": values[:, 1],
+        }
+    )
+
+
+def _kernel_params() -> dict:
+    return {
+        "algo": {
+            "dimred": ["raw"],
+            "depth": [4],
+            "search_method": ["dynp"],
+            "detection_backend": ["kernel_ruptures"],
+            "feature_map_approx_method": ["raw"],
+            "post_processing_method": ["nopost_processing"],
+            "min_regime_length": [20],
+            "ruptures_kernel_params": [{"kernel": "linear"}],
+        },
+        "test": {
+            "choice": ["hotelling_t2"],
+            "window": [{"method": "user_specified", "window": 15}],
+            "significance_level": [0.05],
+        },
+        "metrics": {"mode": "off", "plot": False},
+    }
+
+
+def test_learned_two_regimes_cap_a_four_break_kernel_run():
+    """Elbow learning of 2 regimes leaves the kernel search at most one break.
+
+    ``nu`` 0.8 stops after the first cost drop. The same depth-4 search
+    without selection keeps all four breaks.
+    """
+    df = _four_break_frame()
+    params = {
+        **_kernel_params(),
+        "bkpt_selection": {"enabled": True, "method": "elbow", "k_max": 5, "nu": 0.8},
+    }
+    selected = apply_bkpt_selection(df, params)
+    assert selected["algo"]["regimes"] == [2]
+    assert selected["bkpt_selection"]["suggested_regimes"] == 2
+    assert selected["bkpt_selection"]["suggested_breakpoints"] == 1
+
+    capped = run_single_segmentation(df, selected)
+    assert len(capped.bkpts) <= 1
+    assert capped.bkpts == [120]
+
+    uncapped = run_single_segmentation(df, _kernel_params())
+    assert uncapped.bkpts == [40, 80, 120, 160]
