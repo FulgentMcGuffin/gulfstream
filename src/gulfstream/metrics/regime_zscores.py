@@ -125,9 +125,11 @@ def mixture_z_vectors(
 ) -> np.ndarray:
     """Z-vectors against a single pooled Gaussian mixture of all regimes.
 
-    Builds one mixture mean/covariance as a weighted combination of each
-    regime's mean/covariance, then whitens every row of ``df`` against that
-    shared mixture distribution.
+    The mixture mean is the weighted average of the regime means. The mixture
+    covariance is the law of total covariance: the weighted within-regime
+    covariances plus the between-regime term
+    ``Σ_j w_j (μ_j − μ̄)(μ_j − μ̄)ᵀ``. Every row of ``df`` is then whitened
+    against that shared mixture.
 
     Args:
         df: Feature frame spanning all regimes in ``bkpts``.
@@ -165,13 +167,15 @@ def mixture_z_vectors(
                 f"regime_weights must have shape ({n_regimes},), got {regime_weights.shape}"
             )
 
-    mixture_mean = np.zeros(n_features)
+    means = np.vstack([X[a:b].mean(axis=0) for a, b in slices])
+    mixture_mean = regime_weights @ means
     mixture_cov = np.zeros((n_features, n_features))
-    for w, (a, b) in zip(regime_weights, slices):
+    for w, mu, (a, b) in zip(regime_weights, means, slices, strict=True):
         seg = X[a:b]
-        mixture_mean += w * seg.mean(axis=0)
         if seg.shape[0] >= 2:
-            mixture_cov += w * np.cov(seg, rowvar=False)
+            mixture_cov += w * np.atleast_2d(np.cov(seg, rowvar=False))
+        delta = mu - mixture_mean
+        mixture_cov += w * np.outer(delta, delta)
 
     W = _whitening_operator_from_cov(mixture_cov, reg)
     return (X - mixture_mean) @ W.T

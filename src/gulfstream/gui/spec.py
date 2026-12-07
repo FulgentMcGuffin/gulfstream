@@ -1385,8 +1385,9 @@ _STAGES: list[FieldSpec] = [
         group="Z-scores",
         depends_on="zscore.enabled",
         depends_value=True,
-        help="'pooled' shares one covariance across regimes; 'mixture' and 'covariance_aware' "
-        "use per-regime covariances.",
+        help="'pooled' shares one covariance across regimes; 'covariance_aware' uses each "
+        "regime's own covariance; 'mixture' adds the between-regime spread of the means "
+        "to the weighted within-regime covariances.",
     ),
     _spec(
         "zscore.reg",

@@ -117,7 +117,7 @@ Ground rules for every item below:
   - [x] Test: true breaks `[100, 200]`, prediction `[]`, n 300 → covering < 1 (today 1.0). Prediction equal to truth → 1.0 (`tests/metrics/test_covering_metric.py` `test_empty_prediction_covering_is_below_one_and_truth_scores_one`: covering 0.33333333333333326, containment 1.0, equal partitions 1.0. File 1 passed in 11.98s. Gate `uv run pytest -x -q` 278 passed in 226.87s; `uv run mypy src` Success, 132 files)
 
 - [ ] Regime z-score mixture covariance (item 14)
-  - [ ] Add the between-regime term `Σ_j w_j (μ_j − μ̄)(μ_j − μ̄)ᵀ` in `mixture_z_vectors`
+  - [x] Add the between-regime term `Σ_j w_j (μ_j − μ̄)(μ_j − μ̄)ᵀ` in `mixture_z_vectors` (`mixture_z_vectors` in `metrics/regime_zscores.py` adds `w * outer(μ_j − μ̄)` after the weighted `np.cov`. Two equal-length regimes, sample variance 1, means +2 and −2: within diagonal 1, between `0.5*4 + 0.5*4` = 4, mixture diagonal 5. Inferred from the 1-D whitened z as `((x − 0) / z)^2` = 5 on all four rows. FieldSpec `zscore.method` help. Gate `uv run pytest -x -q` 278 passed in 234.92s; `uv run mypy src` Success, 132 files)
   - [ ] Test: for two regimes with identical covariance and means ±2, the mixture covariance's first diagonal entry is 1 + 4 (not 1)
 
 - [ ] LASSO breakpoint candidates (item 13)
