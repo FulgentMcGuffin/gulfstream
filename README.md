@@ -646,6 +646,8 @@ RFF and Nyström take their sampler seed from the first `algo.random_state`. Map
 
 `algo.num_mappings` (default `[1]`) draws that many RFF or Nyström maps. `find_and_test_bkpts` concatenates them column-wise for the ruptures search, so an ℓ2 cost is the sum of the per-mapping costs and the chosen split minimises the average. The bandwidth heuristic is computed on that concatenated slice. The two-sample test, including `mmd_ts` on `mapped_df_diffs[0]`, uses mapping 0 only. `raw` always emits one map. With `num_mappings: [1]` the search frame is that single map.
 
+`majority_voting` drops a breakpoint when either neighbouring regime is shorter than `algo.min_regime_length`. The default `include_last_regime: [true]` keeps the last breakpoint when the only short piece is the open tail. `include_last_regime: [false]` drops that breakpoint when the tail is shorter than the minimum (a 10-row tail with `min_regime_length: 20` is removed). A tail that meets the minimum is kept either way. Interior short regimes are still dropped.
+
 ```yaml
 algo:
   search_method: [dynp]      # or [pelt] | [wbs] | [bocpd] | [binseg] | [bottomup] | [mosum] | [kcp]

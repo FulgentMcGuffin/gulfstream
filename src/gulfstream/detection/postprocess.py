@@ -86,6 +86,44 @@ def post_processing_params_generator(test_choice: str, params: dict) -> Iterator
             yield {"post_processing_method": method}
 
 
+def _kept_by_min_length(
+    bkpts: list[int],
+    *,
+    length: int,
+    min_regime_length: int,
+    include_last_regime: bool,
+) -> list[int]:
+    """Drop splits whose neighbouring regime is shorter than ``min_regime_length``.
+
+    The open tail is exempt when ``include_last_regime`` is true: the last
+    breakpoint stays even if that tail is shorter than the minimum. When the
+    flag is false, the tail is held to the same minimum and a short tail
+    drops the last breakpoint.
+    """
+    ordered = sorted(b for b in bkpts if 0 < b < length - 1)
+    if not ordered:
+        return []
+    edges = [0, *ordered, length]
+    kept: list[int] = []
+    last = len(ordered) - 1
+    for i, bkpt in enumerate(ordered):
+        left = edges[i + 1] - edges[i]
+        right = edges[i + 2] - edges[i + 1]
+        tail_exempt = include_last_regime and i == last
+        if left >= min_regime_length and (right >= min_regime_length or tail_exempt):
+            kept.append(bkpt)
+            continue
+        logger.debug(
+            "Dropping bkpt %s due to short regime (left=%s right=%s min=%s include_last=%s)",
+            bkpt,
+            left,
+            right,
+            min_regime_length,
+            include_last_regime,
+        )
+    return kept
+
+
 def _majority_voting(
     res: SegmentResults,
     *,
@@ -106,26 +144,12 @@ def _majority_voting(
             params=res.params,
         )
 
-    kept = []
-    edges = [0] + bkpts + [length]
-    for i, b in enumerate(bkpts):
-        left = edges[i + 1] - edges[i]
-        right = edges[i + 2] - edges[i + 1]
-        if left >= min_regime_length and right >= min_regime_length:
-            kept.append(b)
-        else:
-            logger.debug(
-                "Dropping bkpt %s due to short regime (left=%s right=%s min=%s)",
-                b,
-                left,
-                right,
-                min_regime_length,
-            )
-
-    if not include_last_regime and kept:
-        # Optionally drop the last breakpoint (merge last two regimes).
-        pass  # keep all kept; flag reserved for parity with original API
-
+    kept = _kept_by_min_length(
+        bkpts,
+        length=length,
+        min_regime_length=min_regime_length,
+        include_last_regime=include_last_regime,
+    )
     labels = utils.convert_bkpts_to_labels(kept, length)
     hierarchy = {b: res.hierarchy.get(b, 1) for b in kept}
     stats = {b: res.stats[b] for b in kept if b in res.stats}
@@ -227,17 +251,12 @@ def _classical_majority_voting(
             state_labels=_detector_state_labels(res),
         )
 
-    kept: list[int] = []
-    edges = [0] + bkpts + [length]
-    for i, b in enumerate(bkpts):
-        left = edges[i + 1] - edges[i]
-        right = edges[i + 2] - edges[i + 1]
-        if left >= min_regime_length and right >= min_regime_length:
-            kept.append(b)
-
-    if not include_last_regime and kept:
-        pass
-
+    kept = _kept_by_min_length(
+        bkpts,
+        length=length,
+        min_regime_length=min_regime_length,
+        include_last_regime=include_last_regime,
+    )
     labels = utils.convert_bkpts_to_labels(kept, length)
     return AR(
         bkpts=kept,

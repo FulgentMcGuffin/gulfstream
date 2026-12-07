@@ -103,7 +103,7 @@ Ground rules for every item below:
 ## 6. Post-processing, uncertainty, evaluation
 
 - [ ] Post-processing options that silently pass through (item 9)
-  - [ ] Implement `include_last_regime: false` (drop the last breakpoint if the final regime is shorter than `min_regime_length`), or remove the field
+  - [x] Implement `include_last_regime: false` (drop the last breakpoint if the final regime is shorter than `min_regime_length`), or remove the field (`_kept_by_min_length` in `detection/postprocess.py`, used by `_majority_voting` and `_classical_majority_voting`. Default true keeps the last breakpoint when the only short piece is the open tail; false drops it when the tail is shorter than `min_regime_length`. Interior short regimes still drop. Previously the flag was a no-op, so the default now keeps a short tail that majority voting used to remove. `tests/detection/test_include_last_regime.py`: n=100, breaks 40 and 90, min 20; false `[40]`, true `[40, 90]`; a 20-row tail at 80 stays; interior break 10 with min 20 drops. File 5 passed. Gate `uv run pytest -x -q` 263 passed in 226.37s; `uv run mypy src` Success, 132 files)
   - [ ] Either implement `entropy` and `neighbor_comparison`, or reject them in `coerce_params` with a clear message. Pick rejection unless a spec exists
   - [ ] Test: a config with an unsupported post-processing method fails validation; `include_last_regime: false` drops a 10-row final regime with `min_regime_length: 20`
 

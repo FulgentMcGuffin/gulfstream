@@ -264,7 +264,10 @@ _ALGO: list[FieldSpec] = [
         sweep=True,
         page=Page.DETECTION,
         group="Search depth",
-        help="Report the segment after the last change point, even though it is still open-ended.",
+        help=(
+            "When on, keep the last change point even if the final regime is shorter "
+            "than the minimum length. When off, that short tail drops the last change point."
+        ),
     ),
     _spec(
         "algo.post_processing_method",
