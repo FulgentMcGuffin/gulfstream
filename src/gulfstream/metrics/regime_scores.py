@@ -265,7 +265,7 @@ def _mmd_split(df: pl.DataFrame, bkpts: list[int], **kwargs: Any) -> np.ndarray:
     """Best mid-window univariate RBF-MMD² inside each regime.
 
     Knobs (``retrain.score``): ``n_splits`` (5), ``min_side`` (10), ``max_rows`` (80),
-    ``mmd_estimator`` in ``{linear, biased, unbiased}`` (default ``linear``),
+    ``mmd_estimator`` in ``{linear, biased, unbiased}`` (default ``biased``),
     optional ``gamma`` (else median heuristic per split).
     """
     from gulfstream.detection.stat_tests import (
@@ -278,7 +278,7 @@ def _mmd_split(df: pl.DataFrame, bkpts: list[int], **kwargs: Any) -> np.ndarray:
     n_splits = int(kwargs.get("n_splits", 5))
     min_side = int(kwargs.get("min_side", 10))
     max_rows = int(kwargs.get("max_rows", 80))
-    estimator = str(kwargs.get("mmd_estimator", "linear")).lower()
+    estimator = str(kwargs.get("mmd_estimator", "biased")).lower()
     gamma_fixed = kwargs.get("gamma")
     if estimator == "biased":
         mmd_fn = _biased_mmd2

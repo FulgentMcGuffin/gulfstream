@@ -1,5 +1,6 @@
 # Graph 2 with MMD split heatmap (aligned with Graph 1 kernel tests).
-# Default linear-time MMD; use mmd_estimator: unbiased for Gretton U-statistic.
+# Explicit linear-time MMD. Omit mmd_estimator for the biased default;
+# set unbiased for the Gretton U-statistic.
 algo:
   dimred: [pca]
   rank_selection_method: [explained_variance]

@@ -340,7 +340,7 @@ retrain:
   max_iter: 10
 ```
 
-Split scorers (`energy_split` / `mmd_split`) accept smoke-friendly knobs under `retrain.score`: `n_splits`, `min_side`, `max_rows`; MMD also supports `mmd_estimator` (`linear` | `biased` | `unbiased`) and optional fixed `gamma`.
+Split scorers (`energy_split` / `mmd_split`) accept smoke-friendly knobs under `retrain.score`: `n_splits`, `min_side`, `max_rows`; MMD also supports `mmd_estimator` (`linear` | `biased` | `unbiased`, default `biased`) and optional fixed `gamma`.
 
 Example configs: `config/graph2/full_graph2.yaml` (default L2), `graph2_score_diff.yaml`, `graph2_score_factor.yaml`, `graph2_score_energy.yaml`, `graph2_score_mmd.yaml`.
 
