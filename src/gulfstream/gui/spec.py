@@ -279,8 +279,9 @@ _ALGO: list[FieldSpec] = [
         group="Search depth",
         help=(
             "How change points found across repeated kernel mappings are reconciled. "
-            "majority_voting and nopost_processing run. entropy and "
-            "neighbor_comparison are refused: they have no implementation."
+            "majority_voting and nopost_processing run. entropy, neighbor_comparison, "
+            "interval_overlap, interval_overlap_efficient, and lag_interval are refused: "
+            "they have no implementation."
         ),
     ),
     _spec(

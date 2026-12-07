@@ -1,11 +1,19 @@
-"""``entropy`` and ``neighbor_comparison`` fail in ``coerce_params``."""
+"""Unimplemented post-processing methods fail in ``coerce_params``."""
 
 import pytest
 
 from gulfstream.common.config import Config, coerce_params
 
+_UNIMPLEMENTED = (
+    "entropy",
+    "neighbor_comparison",
+    "interval_overlap",
+    "interval_overlap_efficient",
+    "lag_interval",
+)
 
-@pytest.mark.parametrize("method", ["entropy", "neighbor_comparison"])
+
+@pytest.mark.parametrize("method", _UNIMPLEMENTED)
 def test_coerce_params_rejects_unimplemented_post_processing(method: str) -> None:
     with pytest.raises(ValueError, match="unimplemented method"):
         coerce_params({"algo": {"post_processing_method": [method]}})
