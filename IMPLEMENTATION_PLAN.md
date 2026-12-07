@@ -97,7 +97,7 @@ Ground rules for every item below:
   - [x] Test: on a simulated 10-tenor curve whose slope steps at day 600 (manual Figure 5.6 setup), the default λ fit gives `corr(β0, β1)` above −0.9 (with 0.0609 it is −0.993), and the curvature loading peaks between 1.5 and 4 years (`tests/dimred/test_nelson_siegel_lambda.py` `test_default_lambda_on_figure_5_6_slope_step`: seed 0, n=1000, tenors 0.25–30Y, AR(1) φ=0.98, level 4, curvature 0, slope −1.5 then +0.6 at row 600, innovation sd 0.1, measurement sd 0.03. Default λ corr(β0, β1) = −0.2017; λ=0.0609 corr = −0.9838, below the manual's −0.993 on its own draw — the innovation scale is not stated. Curvature loading peaks at 2 years. Gate `uv run pytest -x -q` 257 passed in 236.79s; `uv run mypy src` Success, 132 files)
 
 - [ ] ESS window must see the data (manual §9.1, item 4)
-  - [ ] In `hyperparams._select_hyperparameters`, pass `df` (the PCA frame if available, else the dimred frame) into `select_window`
+  - [x] In `hyperparams._select_hyperparameters`, pass `df` (the PCA frame if available, else the dimred frame) into `select_window` (`window_args` in `detection/hyperparams.py` forwards `df` into `select_window`; `find_and_test_bkpts` already supplies `df_pca` or the dimred frame. A missing frame still returns 40. Seed-0 `default_rng` AR(1) ρ=0.5, n=1000, `ess_fraction` 0.25, min 10, max 200 selects window 41 (ρ̂ 0.5031, ESS 330.58). Gate `uv run pytest -x -q` 257 passed in 229.00s; `uv run mypy src` Success, 132 files)
   - [ ] Test: with `window: {method: ess, ess_fraction: 0.25, min_window: 10, max_window: 200}` on an AR(1) with rho 0.5 and n 1000, the selected window is 42 ± 3 (today it is always 40)
 
 ## 6. Post-processing, uncertainty, evaluation

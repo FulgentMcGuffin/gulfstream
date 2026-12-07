@@ -43,7 +43,8 @@ def _select_hyperparameters(
         String to print for the breakpoint hyperparameters are being selected for. Intended to
         be the date of the breakpoint in the original raw time series. Used for logging purposes.
     df : pl.DataFrame, optional
-        PCA of time series to use for lag selection with ACF decay. Default is None.
+        PCA frame when one was built for lag selection, otherwise the dimred frame.
+        Used for ACF lag selection and the ESS window. Default is None.
     bkpt : int, optional
         Breakpoint to calculate lag for. Should pass bkpt in units of the time series the
         statistical tests are being applied to (any necessary unit conversions will be carried
@@ -83,7 +84,7 @@ def _select_hyperparameters(
     window_params = test_params.get('window')
     if window_params:
         handler = handlers['window']
-        window_args = {'params': params}
+        window_args = {'params': params, 'df': df}
         try:
             res.window = handler(**window_args)
         except:
@@ -125,7 +126,8 @@ def select_hyperparameters(
     date : str
         String to print for the breakpoint hyperparameters are being selected for.
     df : pl.DataFrame, optional
-        PCA of time series to use for lag selection with ACF decay. Default is None.
+        PCA frame when one was built for lag selection, otherwise the dimred frame.
+        Used for ACF lag selection and the ESS window. Default is None.
     bkpt : int, optional
         Breakpoint to calculate lag for. Default is None.
 
