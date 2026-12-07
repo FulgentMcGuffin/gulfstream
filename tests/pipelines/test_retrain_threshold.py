@@ -139,3 +139,21 @@ def test_relative_threshold_one_iteration_on_section_12_2_and_zero_on_noise(
     assert noise is not None
     assert noise.bkpts == []
     assert set(noise.plots) == {"retrain_iteration_0"}
+
+
+def test_refining_inside_a_level_1_regime_records_the_new_break_as_level_2(
+    tmp_path: Path,
+) -> None:
+    """Manual §12.6: a break found inside a level-1 regime is stored one level down.
+
+    The seed break at 400 is level 1. The slice on regime 0 is bounded by that
+    break and the series start, so the new break at 200 is level 2.
+    """
+    result = refine_regimes(
+        _section_12_2_frame(shift=True),
+        _relative_retrain_config(tmp_path),
+        seed=SegmentResults(bkpts=[400], hierarchy={400: 1}),
+    )
+    assert result is not None
+    assert result.bkpts == [200, 400]
+    assert result.hierarchy == {200: 2, 400: 1}
