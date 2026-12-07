@@ -431,7 +431,7 @@ gulfstream/
 
 ### Key result type
 
-Runs accumulate into `SegmentResults`: breakpoints (`bkpts`), invalid breakpoints, per-bkpt stats, hierarchy, labels, and optional `persistence`, `low_confidence_bkpts`, `stability_score`, `bkpt_ci`, and `panel_support` from deferred / product stages, plus optional `regime_zscores` and `forecast` from the opt-in `zscore` / `forecast` stages when you enable them (see [Opt-in stages](#opt-in-stages-zscore--bkpt_selection--forecast)).
+Runs accumulate into `SegmentResults`: breakpoints (`bkpts`), invalid breakpoints, per-bkpt stats, hierarchy, labels, and optional `state_labels` (the detector's own state ids when a classical hard-label backend returns a sequence of the series length; kernel results leave it unset; `labels` stay contiguous run ids). Optional `persistence`, `low_confidence_bkpts`, `stability_score`, `bkpt_ci`, and `panel_support` come from deferred / product stages, plus optional `regime_zscores` and `forecast` from the opt-in `zscore` / `forecast` stages when you enable them (see [Opt-in stages](#opt-in-stages-zscore--bkpt_selection--forecast)).
 
 ### Config split
 
@@ -641,6 +641,8 @@ Configs: `config/graph1/classical_*.yaml`.
 | Kernel change-point (KCP) | `kcp`      | Exact kernel DP segmentation (`ruptures.KernelCPD`) — multiple breaks/pass |
 
 
+Until the search fix, the default `pelt` recursion with one requested break was a single-split `ruptures.Dynp` (`min_size`, `jump=5`). That path is now `search_method: dynp`, the default in `AlgoConfig`, `workflow/defaults.py`, and `config/graph1/default_core.yaml`. Shipped Graph 1 configs that meant the old behaviour say `dynp`. `config/graph1/graph1_ruptures_dimred.yaml` still sets `ruptures_algorithm: [pelt]`; that key is the classical ruptures detector, not `algo.search_method`.
+
 The ruptures cost runs on the mapped segment, not the reduced frame. An RBF `gamma_method` (`median`, `sk_scale`, …) is that heuristic on the segment passed to ruptures. When `feature_map_approx_method` is not `raw` and `ruptures_kernel_params` is omitted, the cost kernel is `linear` (ℓ2 on the feature map). An explicit `ruptures_kernel_params` entry is kept; the shipped Graph 1 configs set RBF and therefore still use an RBF cost, with γ taken from the mapped segment.
 
 RFF and Nyström take their sampler seed from the first `algo.random_state`. Mapping `i > 0` uses `SEEDS[i % len(SEEDS)] + random_state`, where `SEEDS` is `41, 42, 100, 200, 500`. An omitted or empty `random_state` leaves those maps unseeded.
@@ -751,7 +753,20 @@ not dropped only because `1 / (N + 1)` sits above `alpha / M`.
 ```yaml
 test:
   multiple_testing: none   # or bh
+  n_permutations: null     # or a positive integer; null is raised, an integer is not
 ```
+
+### Statistical caveats
+
+These limits are discussed in `Gulfstream-Manual.pdf`, Chapter 18, and in the manual sections cited below. The config fields that address them are documented in the permutation and multiple-testing sections above.
+
+**Autocorrelation** (manual §8.6). The default `test.permutation.scheme: iid` shuffles rows. On a persistent series that shuffle breaks the dependence, so a permutation test can reject a true null. `scheme: block` with `block_length: auto` uses circular blocks of length `ceil((1 + rho) / (1 - rho))`, clipped to `[1, n/4]`, where `rho` is the lag-1 autocorrelation of the first pooled column. Hotelling T² and KS-PCA do not use this null.
+
+**Selection bias** (manual §8.6). `find_and_test_bkpts` nominates the search's own best split and tests that split on the same rows. `test.multiple_testing: bh` (Benjamini–Hochberg via `fdr_control_breakpoints`) only filters that list: a candidate the search did not already accept is not promoted, and BH does not remove the bias from testing the chosen split. Sample splitting is not implemented. The default `none` keeps each candidate's own decision.
+
+**Permutation floor** (manual §8.3). A permutation p-value cannot be smaller than `1 / (N + 1)`. `test.n_permutations: null` uses 50 (100 for `mmd_perm`) and raises that count so the floor is strictly below `significance_level`; with `multiple_testing: bh` the unset count is raised further so the floor is at most `alpha / M`. An explicit count is not raised. When that count leaves the floor at or above alpha, a warning is logged once per test, count, and alpha. Robustness and uncertainty drop a `significance_level` perturbation that no configured permutation test can attain. Hotelling T² and KS-PCA ignore the count.
+
+Other settings added with the same fixes, each documented in its own section: `algo.hmm_n_init`, `algo.hdp_fix_transitions`, `algo.ms_var_method`, `algo.vol_labeling`, `algo.ns_lambda` (default 0.7308 per year), `algo.include_last_regime`, `algo.num_mappings` (maps above 1 are concatenated for the search), `uncertainty.bootstrap_scheme`, `retrain.threshold_mode`, and `retrain.score.mmd_estimator` (default `biased`). `zscore.method: mixture` whitens with the law of total covariance (within-regime covariance plus the between-regime term). `covering_metric` is length-weighted best Jaccard; `containment_metric` keeps the previous overlap score.
 
 ### Window hyperparameters (`test.window`)
 
@@ -759,7 +774,7 @@ test:
 | Method        | YAML                                                      | Notes                                    |
 | ------------- | --------------------------------------------------------- | ---------------------------------------- |
 | Fixed         | `method: user_specified`, `window: 40`                    | Default in `default_core.yaml`           |
-| ESS heuristic | `method: ess`, `ess_fraction`, `min_window`, `max_window` | Scales window from effective sample size |
+| ESS heuristic | `method: ess`, `ess_fraction`, `min_window`, `max_window` | Lag-1 ρ on the PCA frame when lag selection built one, otherwise the dimred frame; a missing or short frame stays at window 40 |
 
 
 ```yaml
@@ -883,7 +898,7 @@ equity data.
 
 | Section | Stage | Wired into | Notes |
 | ------- | ----- | ---------- | ----- |
-| `zscore` | Regime-aware Mahalanobis z-vectors (`gulfstream.metrics.regime_zscores`) | `pipelines._shared.produce_all_metrics` | `method`: `pooled` (default) / `covariance_aware` / `mixture` / `mahalanobis_weights` |
+| `zscore` | Regime-aware Mahalanobis z-vectors (`gulfstream.metrics.regime_zscores`) | `pipelines._shared.produce_all_metrics` | `method`: `pooled` (default) / `covariance_aware` / `mixture` (within plus between-regime covariance) / `mahalanobis_weights` |
 | `bkpt_selection` | Elbow / LASSO breakpoint-count learning (`gulfstream.detection.bkpt_selection`) | Top of `run_graph1` / `run_graph2`, before detection runs | Overrides `algo.regimes`. Classical detectors use the count as the state count. Kernel search accepts at most `regimes - 1` breaks |
 | `forecast` | Post-regime forecasting (`gulfstream.forecast`) | `pipelines._shared.produce_all_metrics` | `method`: `xgboost` (single target) or `tcn` (all feature columns, `lightning.pytorch.LightningModule`) |
 
