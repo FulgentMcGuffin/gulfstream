@@ -34,7 +34,6 @@ shipready_results/**
 
 # Claude
 .claude/
-CLAUDE.md
 Claude outputs/
 
 # Cursor
