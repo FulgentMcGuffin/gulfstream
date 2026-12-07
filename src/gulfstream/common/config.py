@@ -614,11 +614,38 @@ class RunContext:
         }
 
 
+_UNIMPLEMENTED_POST_PROCESSING = frozenset(
+    {PostProcessing.ENTROPY.value, PostProcessing.NEIGHBOR_COMPARISON.value}
+)
+
+
+def _reject_unimplemented_post_processing(params: dict[str, Any]) -> None:
+    """Refuse post-processing methods that have no algorithm.
+
+    ``entropy`` and ``neighbor_comparison`` used to pass through unchanged.
+    No spec defines either method, so a config that names them fails here.
+    """
+    methods = (params.get("algo") or {}).get("post_processing_method") or []
+    refused = [
+        str(method)
+        for method in methods
+        if str(method) in _UNIMPLEMENTED_POST_PROCESSING
+    ]
+    if not refused:
+        return
+    listed = ", ".join(refused)
+    raise ValueError(
+        "algo.post_processing_method includes unimplemented method(s): "
+        f"{listed}. Use majority_voting or nopost_processing."
+    )
+
+
 def coerce_params(config: Config | dict[str, Any]) -> dict[str, Any]:
     """Accept Config or dict; always return a validated params dict.
 
     Runtime objects under ``retrain.regimes_df`` (e.g. a polars DataFrame)
     are preserved across validation — pydantic ``mode='json'`` cannot dump them.
+    ``entropy`` and ``neighbor_comparison`` raise ``ValueError``.
     """
     regimes_df = None
     if isinstance(config, Config):
@@ -639,6 +666,7 @@ def coerce_params(config: Config | dict[str, Any]) -> dict[str, Any]:
         if params["retrain"] is None:
             params["retrain"] = {}
         params["retrain"]["regimes_df"] = regimes_df
+    _reject_unimplemented_post_processing(params)
     return params
 
 

@@ -277,7 +277,11 @@ _ALGO: list[FieldSpec] = [
         sweep=True,
         page=Page.DETECTION,
         group="Search depth",
-        help="How change points found across repeated kernel mappings are reconciled.",
+        help=(
+            "How change points found across repeated kernel mappings are reconciled. "
+            "majority_voting and nopost_processing run. entropy and "
+            "neighbor_comparison are refused: they have no implementation."
+        ),
     ),
     _spec(
         "algo.entropy_window",
