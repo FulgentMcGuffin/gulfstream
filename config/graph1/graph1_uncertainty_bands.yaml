@@ -27,6 +27,7 @@ uncertainty:
   match_tolerance: 5
   n_bootstrap: 4
   bootstrap_block: 25
+  bootstrap_scheme: within_regime
   random_state: 42
 
 robustness:

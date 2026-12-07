@@ -25,6 +25,7 @@ from gulfstream.common.options import (
     HyperparamMethod,
     MetricsMode,
     MsVarMethod,
+    BootstrapScheme,
     MultipleTesting,
     PermutationScheme,
     PostProcessing,
@@ -420,6 +421,7 @@ class UncertaintyConfig(BaseModel):
     match_tolerance: int = 5
     n_bootstrap: int = 8
     bootstrap_block: int = 20
+    bootstrap_scheme: BootstrapScheme = BootstrapScheme.WITHIN_REGIME
 
 
 class ExcelExportConfig(BaseModel):

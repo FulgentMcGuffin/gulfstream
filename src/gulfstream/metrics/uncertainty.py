@@ -8,6 +8,7 @@ import numpy as np
 import polars as pl
 
 from gulfstream.common import frames
+from gulfstream.common.options import BootstrapScheme
 from gulfstream.common.results import SegmentResults
 from gulfstream.metrics import evaluation as evaluation_tools
 from gulfstream.metrics import robustness as robustness_mod
@@ -28,28 +29,93 @@ def _slim_params(params: dict) -> dict:
     return out
 
 
-def _block_bootstrap(
-    df: pl.DataFrame,
+def _bootstrap_scheme(value: object) -> BootstrapScheme:
+    """Return a scheme. An omitted value is ``within_regime``."""
+    if value is None or value == "":
+        return BootstrapScheme.WITHIN_REGIME
+    if isinstance(value, BootstrapScheme):
+        return value
+    try:
+        return BootstrapScheme(str(value).strip().lower())
+    except ValueError as exc:
+        raise ValueError(
+            "bootstrap_scheme must be 'circular' or 'within_regime', "
+            f"got {value!r}"
+        ) from exc
+
+
+def _regime_bounds(n: int, bkpts: list[int] | None) -> list[tuple[int, int]]:
+    """Half-open baseline regimes. Breaks outside ``(0, n)`` are ignored."""
+    edges = [0]
+    for raw in sorted(int(b) for b in (bkpts or [])):
+        if 0 < raw < n and raw != edges[-1]:
+            edges.append(raw)
+    if edges[-1] != n:
+        edges.append(n)
+    return [(edges[i], edges[i + 1]) for i in range(len(edges) - 1)]
+
+
+def _circular_block_indices(
+    n: int,
     block: int,
     rng: np.random.Generator,
-) -> pl.DataFrame:
-    """Circular block bootstrap preserving the date column length."""
-    n = df.height
+) -> list[int]:
+    """Circular block-bootstrap indices of length ``n``."""
+    if n <= 0:
+        return []
     block = max(2, min(int(block), n))
     n_blocks = int(np.ceil(n / block))
     starts = rng.integers(0, n, size=n_blocks)
     idx: list[int] = []
     for s in starts:
         for j in range(block):
-            idx.append(int((s + j) % n))
+            idx.append(int((int(s) + j) % n))
             if len(idx) >= n:
-                break
-        if len(idx) >= n:
-            break
-    idx = idx[:n]
+                return idx
+    return idx[:n]
+
+
+def _bootstrap_row_indices(
+    n: int,
+    block: int,
+    rng: np.random.Generator,
+    *,
+    scheme: BootstrapScheme | str = BootstrapScheme.WITHIN_REGIME,
+    bkpts: list[int] | None = None,
+) -> list[int]:
+    """Row indices for one bootstrap replicate.
+
+    ``within_regime`` resamples each baseline regime on its own and
+    concatenates them in order. ``circular`` resamples the whole series.
+    """
+    chosen = _bootstrap_scheme(scheme)
+    if chosen is BootstrapScheme.CIRCULAR or n <= 0:
+        return _circular_block_indices(n, block, rng)
+    idx: list[int] = []
+    for start, end in _regime_bounds(n, bkpts):
+        local = _circular_block_indices(end - start, block, rng)
+        idx.extend(start + i for i in local)
+    return idx
+
+
+def _block_bootstrap(
+    df: pl.DataFrame,
+    block: int,
+    rng: np.random.Generator,
+    *,
+    scheme: BootstrapScheme | str = BootstrapScheme.WITHIN_REGIME,
+    bkpts: list[int] | None = None,
+) -> pl.DataFrame:
+    """Block bootstrap that keeps the date column in place.
+
+    ``within_regime`` (the default) resamples blocks only inside each
+    baseline regime and leaves the regimes in order. ``circular`` is the
+    whole-series wrap.
+    """
+    n = df.height
+    idx = _bootstrap_row_indices(n, block, rng, scheme=scheme, bkpts=bkpts)
     feat = frames.to_numpy(df)
-    boot = feat[idx]
-    return frames.with_same_dates(boot, df)
+    return frames.with_same_dates(feat[idx], df)
 
 
 def _collect_robustness_samples(
@@ -93,13 +159,22 @@ def _collect_bootstrap_samples(
     n_bootstrap: int,
     bootstrap_block: int,
     seed: int = 42,
+    scheme: BootstrapScheme | str = BootstrapScheme.WITHIN_REGIME,
+    bkpts: list[int] | None = None,
 ) -> list[list[int]]:
     rng = np.random.default_rng(seed)
     slim = _slim_params(params)
+    chosen = _bootstrap_scheme(scheme)
     samples: list[list[int]] = []
     for i in range(max(0, int(n_bootstrap))):
         try:
-            boot = _block_bootstrap(df, bootstrap_block, rng)
+            boot = _block_bootstrap(
+                df,
+                bootstrap_block,
+                rng,
+                scheme=chosen,
+                bkpts=bkpts,
+            )
             res = single_run.run_single_segmentation(boot, slim)
             samples.append(list(res.bkpts))
             logger.info("Uncertainty bootstrap %s → %s", i, res.bkpts)
@@ -162,6 +237,9 @@ def evaluate_uncertainty(
 
     if "robustness" in sources:
         samples.extend(_collect_robustness_samples(df, params))
+    scheme = _bootstrap_scheme(
+        cfg.get("bootstrap_scheme", BootstrapScheme.WITHIN_REGIME)
+    )
     if "bootstrap" in sources:
         samples.extend(
             _collect_bootstrap_samples(
@@ -170,6 +248,8 @@ def evaluate_uncertainty(
                 n_bootstrap=int(cfg.get("n_bootstrap", 8)),
                 bootstrap_block=int(cfg.get("bootstrap_block", 20)),
                 seed=int(cfg.get("random_state", 42)),
+                scheme=scheme,
+                bkpts=list(baseline.bkpts),
             )
         )
 
@@ -200,6 +280,7 @@ def evaluate_uncertainty(
                 "level": level,
                 "n_samples": len(samples),
                 "sources": sources,
+                "bootstrap_scheme": str(scheme),
             },
         },
         hierarchy=dict(baseline.hierarchy or {}),

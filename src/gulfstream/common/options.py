@@ -116,6 +116,18 @@ class VolLabeling(StrEnum):
     HMM = "hmm"
 
 
+class BootstrapScheme(StrEnum):
+    """How uncertainty bands resample the series (``uncertainty.bootstrap_scheme``).
+
+    ``circular`` draws blocks from the whole series and wraps at the ends.
+    ``within_regime`` draws blocks only inside each baseline regime and
+    stitches those regimes back in their original order.
+    """
+
+    CIRCULAR = "circular"
+    WITHIN_REGIME = "within_regime"
+
+
 class ClassicalDetector(StrEnum):
     """Hard-label classical detectors (``algo.regime_detection_algorithm``)."""
 

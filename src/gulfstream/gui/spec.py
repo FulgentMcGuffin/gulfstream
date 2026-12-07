@@ -26,6 +26,7 @@ from gulfstream.common.options import (
     ForecastMethod,
     MetricsMode,
     MsVarMethod,
+    BootstrapScheme,
     MultipleTesting,
     PermutationScheme,
     PostProcessing,
@@ -1267,6 +1268,19 @@ _STAGES: list[FieldSpec] = [
         depends_on="uncertainty.enabled",
         depends_value=True,
         help="Block size that preserves short-term correlation when resampling.",
+    ),
+    _spec(
+        "uncertainty.bootstrap_scheme",
+        "Bootstrap scheme",
+        kind=FieldKind.ENUM,
+        enum=BootstrapScheme,
+        page=Page.EXTRAS,
+        group="Uncertainty",
+        depends_on="uncertainty.enabled",
+        depends_value=True,
+        help="Within regime resamples inside each detected regime and keeps those "
+        "regimes in order. Circular resamples the whole series and can wrap "
+        "across the ends.",
     ),
     # Export / events
     _spec(
