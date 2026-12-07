@@ -66,6 +66,21 @@ def test_mixture_z_vectors_rejects_mismatched_regime_weights():
         mixture_z_vectors(df, BKPTS, regime_weights=np.array([0.5, 0.3, 0.2]))
 
 
+def test_mixture_covariance_first_diagonal_is_within_plus_between():
+    """Equal-length regimes, sample variance 1, means ±2: mixture variance is 5.
+
+    Two rows per regime make ``np.cov`` (ddof 1) exactly 1 and the mean exact.
+    A one-dimensional ridge is a no-op, so ``((x - mean) / z)^2`` is the
+    mixture covariance's first diagonal: within 1 plus between ``0.5*4 + 0.5*4``.
+    """
+    half = 1.0 / np.sqrt(2.0)
+    values = np.array([2.0 - half, 2.0 + half, -2.0 - half, -2.0 + half])
+    df = pl.DataFrame({"f0": values})
+    z = mixture_z_vectors(df, [2])
+    recovered = (values / z[:, 0]) ** 2
+    np.testing.assert_allclose(recovered, np.full(4, 1.0 + 4.0))
+
+
 def test_pooled_z_vectors_shape_and_global_centering():
     df = _two_regime_df()
     z = pooled_z_vectors(df, BKPTS)
