@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
+import polars as pl
 import pytest
 from pydantic import ValidationError
 
+from gulfstream.api import refine_regimes
 from gulfstream.common.config import RetrainConfig, load_config
+from gulfstream.common.results import SegmentResults
 from gulfstream.pipelines.graph2.loop import _exceeds_retrain_threshold
 
 _ROOT = Path(__file__).resolve().parents[2]
@@ -45,3 +49,93 @@ def test_default_mode_is_absolute_and_shipped_graph2_is_relative() -> None:
     assert cfg.retrain is not None
     assert cfg.retrain.threshold_mode == "relative"
     assert cfg.retrain.threshold == 1.25
+
+
+def _section_12_2_frame(*, shift: bool) -> pl.DataFrame:
+    """600 days, 20 unit-variance features (manual §12.2, seed 5).
+
+    With ``shift``, every column rises by 1.5 from row 400, and ``f0`` and
+    ``f1`` rise by 1.0 on rows 200–399.
+    """
+    n = 600
+    rng = np.random.default_rng(5)
+    values = rng.normal(0.0, 1.0, size=(n, 20))
+    if shift:
+        values[400:, :] += 1.5
+        values[200:400, 0] += 1.0
+        values[200:400, 1] += 1.0
+    start = date(2020, 1, 1)
+    columns: dict[str, object] = {
+        "date": [start + timedelta(days=i) for i in range(n)],
+    }
+    for j in range(20):
+        columns[f"f{j}"] = values[:, j]
+    return pl.DataFrame(columns)
+
+
+def _relative_retrain_config(tmp_path: Path) -> dict:
+    """``relative`` 1.25 with ``max_iter`` above 1, so the stop is the threshold."""
+    return {
+        "algo": {
+            "dimred": ["raw"],
+            "depth": [1],
+            "search_method": ["dynp"],
+            "detection_backend": ["kernel_ruptures"],
+            "feature_map_approx_method": ["raw"],
+            "num_mappings": [1],
+            "ruptures_kernel_params": [{"kernel": "linear"}],
+            "post_processing_method": ["nopost_processing"],
+            "min_regime_length": [20],
+            "random_state": [5],
+        },
+        "test": {
+            "choice": ["hotelling_t2"],
+            "lag": [{}],
+            "window": [{"method": "user_specified", "window": 40}],
+            "sample_size": [{}],
+            "significance_level": [0.05],
+        },
+        "metrics": {
+            "mode": "off",
+            "plot": False,
+            "dir": str(tmp_path / "metrics"),
+        },
+        "log": {"dir": str(tmp_path / "logs"), "level": "ERROR"},
+        "robustness": {"enabled": False},
+        "stability": {"enabled": False},
+        "retrain": {
+            "interactive": False,
+            "features": ["__auto__"],
+            "num_worst_features": 3,
+            "score_method": "mse_to_mean",
+            "threshold_mode": "relative",
+            "threshold": 1.25,
+            "max_iter": 5,
+        },
+    }
+
+
+def test_relative_threshold_one_iteration_on_section_12_2_and_zero_on_noise(
+    tmp_path: Path,
+) -> None:
+    """Manual §12.2: relative 1.25 refines once; pure noise never enters the loop.
+
+    The seed break at 400 is Graph 1's global step. The hidden shift in ``f0``
+    and ``f1`` on days 200–399 is the one slice the relative cutoff still requests.
+    """
+    hidden = refine_regimes(
+        _section_12_2_frame(shift=True),
+        _relative_retrain_config(tmp_path / "shift"),
+        seed=SegmentResults(bkpts=[400], hierarchy={400: 1}),
+    )
+    assert hidden is not None
+    assert hidden.bkpts == [200, 400]
+    assert set(hidden.plots) == {"retrain_iteration_0", "retrain_iteration_1"}
+
+    noise = refine_regimes(
+        _section_12_2_frame(shift=False),
+        _relative_retrain_config(tmp_path / "noise"),
+    )
+    assert noise is not None
+    assert noise.bkpts == []
+    assert set(noise.plots) == {"retrain_iteration_0"}
