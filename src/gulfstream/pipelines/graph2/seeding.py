@@ -9,7 +9,12 @@ import polars as pl
 
 from gulfstream.common import frames
 from gulfstream.common.results import SegmentResults
-from gulfstream.detection.time_index import regimes_df_to_bkpts as _regimes_df_to_bkpts
+from gulfstream.detection.time_index import (
+    REGIMES_P_VALUE_COLUMN,
+    REGIMES_STAT_COLUMN,
+    stat_pair,
+    regimes_df_to_bkpts as _regimes_df_to_bkpts,
+)
 from gulfstream.features import names as feature_name_resolution
 
 logger = logging.getLogger(__name__)
@@ -18,9 +23,10 @@ logger = logging.getLogger(__name__)
 def regimes_df_to_bkpts(
     df: pl.DataFrame,
     regimes_df: pl.DataFrame | None,
-) -> tuple[list[int], dict[int, int]]:
+    default_stat: tuple[float, float] | None = None,
+) -> tuple[list[int], dict[int, int], dict[int, tuple[float, float]]]:
     """Thin wrapper around ``gulfstream.detection.time_index.regimes_df_to_bkpts``."""
-    return _regimes_df_to_bkpts(df, regimes_df)
+    return _regimes_df_to_bkpts(df, regimes_df, default_stat=default_stat)
 
 
 def seed_regimes_from_results(df: pl.DataFrame, res: SegmentResults) -> pl.DataFrame:
@@ -30,6 +36,11 @@ def seed_regimes_from_results(df: pl.DataFrame, res: SegmentResults) -> pl.DataF
     (see ``regimes_df_to_bkpts``), so ``End`` must be ``dates[bkpt]``, not the
     last observation of the preceding regime. The final row is the series end
     with ``Hierarchy Level of End`` of 0.
+
+    When a kept breakpoint has a ``(statistic, p-value)`` entry in ``res.stats``,
+    the table also carries ``Stat`` and ``P Value``. Rows without an entry, and
+    the series-end row, leave those cells empty. No statistics at all omits the
+    columns, so a reader can fall back to ``DEFAULT_STATS``.
     """
     dates = frames.dates_series(df).to_list()
     n = len(dates)
@@ -38,26 +49,33 @@ def seed_regimes_from_results(df: pl.DataFrame, res: SegmentResults) -> pl.DataF
         int(k): int(v)
         for k, v in (res.hierarchy or {b: 1 for b in bkpts}).items()
     }
+    pairs = {b: stat_pair((res.stats or {}).get(b)) for b in bkpts}
+    carry_stats = any(pair is not None for pair in pairs.values())
     rows = []
     for i, b in enumerate(bkpts):
         start_i = 0 if i == 0 else bkpts[i - 1]
-        rows.append(
-            {
-                "Start": dates[start_i],
-                "End": dates[b],
-                "Regime": i,
-                "Hierarchy Level of End": int(hierarchy.get(b, 1)),
-            }
-        )
-    start_last = bkpts[-1] if bkpts else 0
-    rows.append(
-        {
-            "Start": dates[start_last],
-            "End": dates[n - 1],
-            "Regime": len(bkpts),
-            "Hierarchy Level of End": 0,
+        row: dict[str, Any] = {
+            "Start": dates[start_i],
+            "End": dates[b],
+            "Regime": i,
+            "Hierarchy Level of End": int(hierarchy.get(b, 1)),
         }
-    )
+        if carry_stats:
+            pair = pairs[b]
+            row[REGIMES_STAT_COLUMN] = None if pair is None else pair[0]
+            row[REGIMES_P_VALUE_COLUMN] = None if pair is None else pair[1]
+        rows.append(row)
+    start_last = bkpts[-1] if bkpts else 0
+    tail: dict[str, Any] = {
+        "Start": dates[start_last],
+        "End": dates[n - 1],
+        "Regime": len(bkpts),
+        "Hierarchy Level of End": 0,
+    }
+    if carry_stats:
+        tail[REGIMES_STAT_COLUMN] = None
+        tail[REGIMES_P_VALUE_COLUMN] = None
+    rows.append(tail)
     return pl.DataFrame(rows)
 
 

@@ -213,14 +213,45 @@ def bkpts_to_labels(bkpts: list[int], length: int) -> list[int]:
     return labels.tolist()
 
 
+REGIMES_STAT_COLUMN = "Stat"
+REGIMES_P_VALUE_COLUMN = "P Value"
+
+
+def stat_pair(value: object) -> tuple[float, float] | None:
+    """First two entries of a ``(statistic, p-value)`` record, or ``None``."""
+    if not isinstance(value, tuple | list) or len(value) < 2:
+        return None
+    return float(value[0]), float(value[1])
+
+
+def _row_stat_pair(row: dict, loc: int) -> tuple[float, float] | None:
+    """Read ``Stat`` / ``P Value``. Both null means the row has no statistic."""
+    stat = row.get(REGIMES_STAT_COLUMN)
+    pval = row.get(REGIMES_P_VALUE_COLUMN)
+    if stat is None and pval is None:
+        return None
+    try:
+        return float(stat), float(pval)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"regimes_df {REGIMES_STAT_COLUMN} / {REGIMES_P_VALUE_COLUMN} "
+            f"at row index {loc} are not numeric."
+        ) from exc
+
+
 def regimes_df_to_bkpts(
     df: pl.DataFrame,
     regimes_df: pl.DataFrame | None,
-) -> tuple[list[int], dict[int, int]]:
-    """Convert a seed regimes_df into breakpoint indices and hierarchy dict.
+    default_stat: tuple[float, float] | None = None,
+) -> tuple[list[int], dict[int, int], dict[int, tuple[float, float]]]:
+    """Convert a seed regimes_df into breakpoints, hierarchy, and statistics.
 
     Empty / None regimes_df → no breakpoints.
     Uses ``End`` of all but the last row as breakpoint dates.
+
+    ``Stat`` and ``P Value``, when both columns are present, become
+    ``bkpt_stats``. A row that leaves both empty has no statistic. ``default_stat``
+    fills only those gaps (and every breakpoint when the columns are absent).
     """
     empty = (
         regimes_df is None
@@ -229,14 +260,17 @@ def regimes_df_to_bkpts(
         or regimes_df.height < 2
     )
     if empty:
-        return [], {}
+        return [], {}, {}
 
     required = {"End", "Hierarchy Level of End"}
     missing = required - set(regimes_df.columns)
     if missing:
         raise KeyError(f"regimes_df missing columns: {sorted(missing)}")
 
+    columns = set(regimes_df.columns)
+    has_stats = {REGIMES_STAT_COLUMN, REGIMES_P_VALUE_COLUMN} <= columns
     bkpt_index_dict: dict[int, int] = {}
+    bkpt_stats: dict[int, tuple[float, float]] = {}
     # All but the last row.
     for row in regimes_df.slice(0, regimes_df.height - 1).iter_rows(named=True):
         end_val = row["End"]
@@ -244,7 +278,14 @@ def regimes_df_to_bkpts(
             loc = frames.row_index_for_date(df, end_val)
         except KeyError:
             continue
-        if 0 < loc < df.height:
-            bkpt_index_dict[loc] = int(row["Hierarchy Level of End"])
+        if not 0 < loc < df.height:
+            continue
+        bkpt_index_dict[loc] = int(row["Hierarchy Level of End"])
+        if has_stats:
+            pair = _row_stat_pair(row, loc)
+            if pair is not None:
+                bkpt_stats[loc] = pair
     bkpts = sorted(bkpt_index_dict.keys())
-    return bkpts, bkpt_index_dict
+    if default_stat is not None:
+        bkpt_stats = {b: bkpt_stats.get(b, default_stat) for b in bkpts}
+    return bkpts, bkpt_index_dict, bkpt_stats

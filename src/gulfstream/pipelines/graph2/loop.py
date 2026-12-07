@@ -105,7 +105,13 @@ def _targeted_retrain(df_full: pl.DataFrame, params: dict) -> SegmentResults | N
     with logging_config.LoggingContext(params["log"]["dir"], log_level=params["log"]["level"]):
         interactive = bool(params["retrain"]["interactive"])
         regimes_df = _resolve_regimes_df(params["retrain"].get("regimes_df"))
-        bkpts, bkpt_index_dict = regimes_df_to_bkpts(df_full, regimes_df)
+        test = _test_choice(params)
+        if test not in bkpt_stat_tests.DEFAULT_STATS:
+            raise ValueError(f"Unknown statistical test {test}.")
+        default_stat = bkpt_stat_tests.DEFAULT_STATS[test]
+        bkpts, bkpt_index_dict, seed_stats = regimes_df_to_bkpts(
+            df_full, regimes_df, default_stat=default_stat
+        )
         date_list = bkpt_timeindexing_conversions.get_strs_from_df_index(df_full)
         bkpt_hierarchy = {
             date_list[b]: int(lvl) for b, lvl in sorted(bkpt_index_dict.items())
@@ -116,13 +122,9 @@ def _targeted_retrain(df_full: pl.DataFrame, params: dict) -> SegmentResults | N
         unprocessed_bkpts = list(bkpts)
         invalid_bkpts: list[int] = []
         processed_bkpts = list(bkpts)
-
-        test = _test_choice(params)
-        if test not in bkpt_stat_tests.DEFAULT_STATS:
-            raise ValueError(f"Unknown statistical test {test}.")
-        default_stat = bkpt_stat_tests.DEFAULT_STATS[test]
-        unproc_bkpt_stats = {b: default_stat for b in unprocessed_bkpts}
-        bkpt_stats = {b: default_stat for b in processed_bkpts}
+        # Copies: later updates come from different segmentation results.
+        unproc_bkpt_stats = dict(seed_stats)
+        bkpt_stats = dict(seed_stats)
 
         try:
             relative_dir, image_dir = _retrain_prep_dir(params)

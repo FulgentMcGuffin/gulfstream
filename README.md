@@ -451,7 +451,7 @@ Import from the package root — all functions accept a pydantic `Config` or a p
 | `detect_regimes_panel(df, config)`                | Per-group Graph 1 → consensus breakpoints (`panel_support`)            |
 | `run_single_segmentation(df, config)`             | One Graph 1 pass in memory — used by Graph 2 and notebooks             |
 | `refine_regimes(df, config, seed=…)`              | Run Graph 2; seed from `SegmentResults` or a `regimes_df`              |
-| `seed_regimes_from_results(df, results)`          | Build Start/End/Regime table from Graph 1 output                       |
+| `seed_regimes_from_results(df, results)`          | Build Start/End/Regime table from Graph 1 output, plus `Stat` and `P Value` when that result stored them |
 | `plot_regimes(df, results, variables=…)`          | Regime-shaded feature plots (optional CI ribbons from `bkpt_ci`)       |
 | `regime_intervals(results, dates)`                | Start/End/Regime table from breakpoint hierarchy                       |
 
