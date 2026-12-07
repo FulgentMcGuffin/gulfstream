@@ -777,7 +777,8 @@ test:
 | ------------------- | ---------------------------------------------------- | ------------------------------------------------------------ |
 | Recovery rate       | `recovery_rate`                                      | Fraction of true breaks recovered                            |
 | Hausdorff distance  | (internal; used in robustness/stability)             | Set distance between breakpoint lists                        |
-| Covering            | `covering_metric`                                    | Interval overlap between two segmentations                   |
+| Covering            | `covering_metric`                                    | Length-weighted best Jaccard `|A ∩ A'| / |A ∪ A'|` between segmentations |
+| Containment         | `containment_metric`                                 | Former covering: length-weighted best `|A ∩ A'| / |A|`        |
 | Breakpoint F1       | `breakpoint_precision_recall_f1`                     | Precision / recall / F1 with day tolerance                   |
 | Adjusted Rand index | `adjusted_rand_index` / `adjusted_rand_index_labels` | Agreement between two labelings (bkpts→labels or raw labels) |
 | V-measure / NMI     | `v_measure` / `normalized_mutual_info` (+ `_labels`) | Homogeneity/completeness and normalised MI                   |

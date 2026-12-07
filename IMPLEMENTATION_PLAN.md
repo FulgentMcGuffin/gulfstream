@@ -113,7 +113,7 @@ Ground rules for every item below:
   - [x] Test: on a series with one clear break at 300, every bootstrap replicate under `within_regime` has its break within ±10 of 300, and the resulting 90 % band has width at most 20 (`tests/metrics/test_block_bootstrap.py` `test_within_regime_clear_break_stays_inside_ten_rows`: seed 0, n=600, `f0` and `f1` += 3 from row 300, raw dimred, raw map, l2, depth 1, dynp, Hotelling T² window 20, `sources: [bootstrap]`, `n_bootstrap` 8, block 20, `random_state` 0. Baseline and all 8 replicates `[300]`; 90% `bkpt_ci` `(300, 300)` width 0. Call 0.19s; file 7 passed in 12.27s. Gate `uv run pytest -x -q` 277 passed in 226.75s; `uv run mypy src` Success, 132 files)
 
 - [ ] Covering metric (manual §14.5, item 7)
-  - [ ] Change `covering_metric` to intersection over union, `|S ∩ S'| / |S ∪ S'|`. Keep the old one as `containment_metric` for anyone relying on it
+  - [x] Change `covering_metric` to intersection over union, `|S ∩ S'| / |S ∪ S'|`. Keep the old one as `containment_metric` for anyone relying on it (`_segment_overlap_score` in `metrics/evaluation.py`; `covering_metric` is length-weighted best `|A ∩ A'| / |A ∪ A'|`; `containment_metric` keeps `|A ∩ A'| / |A|`. True `[100, 200]`, prediction `[]`, n=300: covering 0.33333333333333326, containment 1.0; prediction equal to truth: covering 1.0. README evaluation table. Gate `uv run pytest -x -q` 277 passed in 226.05s; `uv run mypy src` Success, 132 files)
   - [ ] Test: true breaks `[100, 200]`, prediction `[]`, n 300 → covering < 1 (today 1.0). Prediction equal to truth → 1.0
 
 - [ ] Regime z-score mixture covariance (item 14)

@@ -156,15 +156,17 @@ def breakpoint_precision_recall_f1(
     return {"precision": float(precision), "recall": float(recall), "f1": float(f1)}
 
 
-def covering_metric(
+def _segment_overlap_score(
     true_bkpts: list[int],
     pred_bkpts: list[int],
     length: int,
+    *,
+    use_union: bool,
 ) -> float:
-    """Segmentation covering score in [0, 1] (Arbelaez et al. / ruptures-style).
+    """Length-weighted best overlap of each true segment with the prediction.
 
-    For each true regime segment, weight the best-overlapping predicted segment
-    by the true segment length, then average over the series.
+    ``use_union`` selects ``|A ∩ A'| / |A ∪ A'|``. Otherwise the ratio is
+    ``|A ∩ A'| / |A|``.
     """
     if length <= 0:
         return 1.0
@@ -180,9 +182,40 @@ def covering_metric(
         best = 0.0
         for ps, pe in pred_segs:
             overlap = max(0, min(te, pe) - max(ts, ps))
-            best = max(best, overlap / tlen)
+            if use_union:
+                denom = tlen + (pe - ps) - overlap
+                ratio = 0.0 if denom <= 0 else overlap / denom
+            else:
+                ratio = overlap / tlen
+            best = max(best, ratio)
         score += tlen * best
     return float(score / length)
+
+
+def containment_metric(
+    true_bkpts: list[int],
+    pred_bkpts: list[int],
+    length: int,
+) -> float:
+    """Former covering score: length-weighted best ``|A ∩ A'| / |A|``.
+
+    A predicted segment that contains a true segment scores 1 on that segment,
+    so a single regime over the whole series scores 1 against any truth.
+    """
+    return _segment_overlap_score(true_bkpts, pred_bkpts, length, use_union=False)
+
+
+def covering_metric(
+    true_bkpts: list[int],
+    pred_bkpts: list[int],
+    length: int,
+) -> float:
+    """Segmentation covering in [0, 1]: length-weighted best Jaccard index.
+
+    For each true regime ``A``, take ``max |A ∩ A'| / |A ∪ A'|`` over predicted
+    regimes ``A'``, weight by ``|A|``, and divide by the series length.
+    """
+    return _segment_overlap_score(true_bkpts, pred_bkpts, length, use_union=True)
 
 
 def adjusted_rand_index_labels(
