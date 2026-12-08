@@ -395,18 +395,22 @@ def _circular_block_permute(
     length: int,
     rng: np.random.Generator,
 ) -> np.ndarray:
-    """Shuffle consecutive blocks of ``pooled`` and stack them.
+    """Shuffle consecutive blocks of a random rotation of ``pooled``.
 
-    Blocks start at index 0 and do not overlap. When ``length`` does not divide
-    ``n``, the tail (``n % length`` rows) is its own block, so every row is used
-    once. Row order inside a block is unchanged. The result is split by the
-    caller at ``n_left``.
+    ``r`` is drawn in ``[0, length)`` from ``rng`` and the rows are rotated by
+    ``r`` (``np.roll``) before the cut, so block edges do not stay aligned with
+    the caller's split at ``n_left``. Blocks of the rotated frame do not
+    overlap. When ``length`` does not divide ``n``, the tail (``n % length``
+    rows) is its own block, so every row is used once. Row order inside a block
+    is unchanged.
     """
     n = int(pooled.shape[0])
     if n == 0:
         return pooled.copy()
     length = max(1, min(int(length), n))
-    blocks = [pooled[start : start + length] for start in range(0, n, length)]
+    offset = int(rng.integers(0, length))
+    rotated = np.roll(pooled, offset, axis=0)
+    blocks = [rotated[start : start + length] for start in range(0, n, length)]
     order = rng.permutation(len(blocks))
     return np.vstack([blocks[int(i)] for i in order])
 
@@ -425,11 +429,11 @@ def _permutation_test(
     """Shared permutation harness: (statistic, p_value, accept).
 
     ``scheme="iid"`` (the default) shuffles pooled rows independently, matching
-    the historical null. ``scheme="block"`` cuts ``[left; right]`` into
-    consecutive blocks of length ``L`` and shuffles those blocks before
-    splitting at ``n_left``. ``block_length="auto"`` sets
-    ``L = ceil((1 + rho) / (1 - rho))`` from the lag-1 autocorrelation of the
-    first pooled column, clipped to ``[1, n/4]``.
+    the historical null. ``scheme="block"`` rotates ``[left; right]`` by a
+    fresh offset in ``[0, L)``, cuts that rotation into consecutive blocks of
+    length ``L``, and shuffles those blocks before splitting at ``n_left``.
+    ``block_length="auto"`` sets ``L = ceil((1 + rho) / (1 - rho))`` from the
+    lag-1 autocorrelation of the first pooled column, clipped to ``[1, n/4]``.
     """
     stat = statistic(x, y, gamma)
     pooled = np.vstack([x, y])

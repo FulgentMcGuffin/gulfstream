@@ -14,23 +14,6 @@ from gulfstream.detection.stat_tests import (
 )
 
 
-def _partition_into(seq: tuple[float, ...], blocks: list[tuple[float, ...]]) -> bool:
-    remaining = list(blocks)
-    index = 0
-    while index < len(seq):
-        matched = False
-        for block in remaining:
-            width = len(block)
-            if seq[index : index + width] == block:
-                remaining.remove(block)
-                index += width
-                matched = True
-                break
-        if not matched:
-            return False
-    return index == len(seq) and not remaining
-
-
 def test_auto_block_length_uses_lag1_and_clips() -> None:
     column = np.random.default_rng(0).normal(size=80)
     rho = _lag1_autocorr(column)
@@ -45,11 +28,24 @@ def test_auto_block_length_uses_lag1_and_clips() -> None:
     assert _auto_block_length(np.zeros((40, 2))) == 1
 
 
-def test_circular_block_permute_keeps_whole_blocks() -> None:
+def _rotated_blocks(n: int, length: int, offset: int) -> list[tuple[float, ...]]:
+    rotated = np.roll(np.arange(n, dtype=float), offset)
+    return [
+        tuple(rotated[start : start + length].tolist()) for start in range(0, n, length)
+    ]
+
+
+def test_circular_block_permute_rotates_then_keeps_whole_blocks() -> None:
     pooled = np.arange(10, dtype=float).reshape(10, 1)
-    out = _circular_block_permute(pooled, 4, np.random.default_rng(1))
-    seq = tuple(out[:, 0].tolist())
-    assert _partition_into(seq, [(0, 1, 2, 3), (4, 5, 6, 7), (8, 9)])
+    length = 4
+    out = _circular_block_permute(pooled, length, np.random.default_rng(1))
+    probe = np.random.default_rng(1)
+    offset = int(probe.integers(0, length))
+    blocks = _rotated_blocks(10, length, offset)
+    order = probe.permutation(len(blocks))
+    expected = tuple(value for index in order for value in blocks[int(index)])
+    assert tuple(out[:, 0].tolist()) == expected
+    assert offset != 0
 
 
 def test_block_scheme_splits_at_n_left_and_uses_auto_length() -> None:
@@ -73,11 +69,19 @@ def test_block_scheme_splits_at_n_left_and_uses_auto_length() -> None:
         block_length="auto",
     )
     # Observed statistic, then one row per replicate. rho of 0..9 is 1, so L = n/4 = 2.
+    # Each replicate draws its own offset before the block shuffle.
     assert len(seen) == 7
-    blocks = [(float(i), float(i + 1)) for i in range(0, 10, 2)]
+    length = 2
+    probe = np.random.default_rng(0)
+    offsets: list[int] = []
     for replicate in seen[1:]:
-        assert len(replicate) == 10
-        assert _partition_into(tuple(replicate.tolist()), blocks)
+        offset = int(probe.integers(0, length))
+        offsets.append(offset)
+        blocks = _rotated_blocks(10, length, offset)
+        order = probe.permutation(len(blocks))
+        expected = tuple(value for index in order for value in blocks[int(index)])
+        assert tuple(replicate.tolist()) == expected
+    assert any(offset != 0 for offset in offsets)
 
 
 def test_iid_scheme_matches_the_historical_row_shuffle() -> None:
