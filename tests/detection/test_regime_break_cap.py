@@ -1,4 +1,4 @@
-"""Kernel search treats ``algo.regimes`` as a cap on accepted breaks."""
+"""Kernel search caps accepted breaks with ``algo.max_breaks`` only."""
 
 from __future__ import annotations
 
@@ -23,7 +23,11 @@ def _frame(n: int = 200) -> tuple[pl.DataFrame, list[str]]:
     return df, [str(i) for i in range(n)]
 
 
-def _case(*, regimes: list[int] | None) -> dict:
+def _case(
+    *,
+    regimes: list[int] | None = None,
+    max_breaks: list[int] | None = None,
+) -> dict:
     algo: dict = {
         "depth": 2,
         "search_method": "dynp",
@@ -31,6 +35,8 @@ def _case(*, regimes: list[int] | None) -> dict:
     }
     if regimes is not None:
         algo["regimes"] = regimes
+    if max_breaks is not None:
+        algo["max_breaks"] = max_breaks
     return {
         "test": {
             "choice": "hotelling_t2",
@@ -78,32 +84,41 @@ def test_unset_regimes_keeps_every_accepted_split(monkeypatch) -> None:
     assert result.bkpts == [50, 100, 150]
 
 
-def test_regimes_cap_keeps_lowest_p_then_stops(monkeypatch) -> None:
-    """``regimes`` 3 accepts at most 2 breaks, best p-value first.
+def test_max_breaks_keeps_lowest_p_then_stops(monkeypatch) -> None:
+    """``max_breaks`` 2 accepts at most 2 breaks, best p-value first.
 
     After the root split, the right-hand p=0.001 is kept and the left-hand
     p=0.04 is not, and the search does not continue past the cap.
     """
     _install_known_splits(monkeypatch)
     df, dates = _frame()
-    result = find_and_test_bkpts(df, [df], _case(regimes=[3]), dates)
+    result = find_and_test_bkpts(df, [df], _case(max_breaks=[2]), dates)
     assert result.bkpts == [100, 150]
     assert 50 in result.invalid_bkpts
     assert 50 not in result.bkpts
 
 
-def test_two_regimes_accepts_only_the_root_split(monkeypatch) -> None:
+def test_max_breaks_one_accepts_only_the_root_split(monkeypatch) -> None:
     _install_known_splits(monkeypatch)
     df, dates = _frame()
-    result = find_and_test_bkpts(df, [df], _case(regimes=[2]), dates)
+    result = find_and_test_bkpts(df, [df], _case(max_breaks=[1]), dates)
     assert result.bkpts == [100]
 
 
-def test_one_regime_accepts_nothing(monkeypatch) -> None:
+def test_max_breaks_zero_accepts_nothing(monkeypatch) -> None:
     _install_known_splits(monkeypatch)
     df, dates = _frame()
-    result = find_and_test_bkpts(df, [df], _case(regimes=[1]), dates)
+    result = find_and_test_bkpts(df, [df], _case(max_breaks=[0]), dates)
     assert result.bkpts == []
+
+
+def test_regimes_does_not_cap_the_kernel_search(monkeypatch) -> None:
+    """A state count, including 1, leaves the depth-first search uncapped."""
+    _install_known_splits(monkeypatch)
+    df, dates = _frame()
+    for regimes in ([1], [3]):
+        result = find_and_test_bkpts(df, [df], _case(regimes=regimes), dates)
+        assert result.bkpts == [50, 100, 150]
 
 
 def test_late_algo_param_combos_yields_each_regime_count() -> None:
@@ -127,6 +142,28 @@ def test_late_algo_param_combos_omits_an_empty_regime_list() -> None:
     )
     assert len(combos) == 1
     assert "regimes" not in combos[0]
+    assert "max_breaks" not in combos[0]
+
+
+def test_late_algo_param_combos_sweeps_max_breaks() -> None:
+    combos = list(
+        late_algo_param_combos(
+            {
+                "algo": {
+                    "depth": [1],
+                    "search_method": ["dynp"],
+                    "regimes": [2, 4],
+                    "max_breaks": [0, 3],
+                }
+            }
+        )
+    )
+    assert [(combo["regimes"], combo["max_breaks"]) for combo in combos] == [
+        (2, 0),
+        (2, 3),
+        (4, 0),
+        (4, 3),
+    ]
 
 
 def test_dimred_regime_mismatch_skips_the_other_sweep_value() -> None:

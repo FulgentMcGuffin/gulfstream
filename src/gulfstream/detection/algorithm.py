@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Iterator
+from typing import Any, Iterator
 
 import numpy as np
 import polars as pl
@@ -102,27 +102,37 @@ def kernel_ruptures_generator(
         yield [_resolve_ruptures_gamma(df, opt) for df in dfs]
 
 
-def late_algo_param_combos(params: dict) -> Iterator[dict]:
-    """Depth × search × regime-count grid for one kernel case.
+def _sweep_values(raw: object) -> list[Any]:
+    """One grid value per entry. Missing or empty is a single unset sentinel."""
+    if raw is None or raw == []:
+        return [None]
+    if not isinstance(raw, list):
+        return [raw]
+    return raw
 
-    An empty ``algo.regimes`` is omitted, so the default search stays
-    uncapped. Each listed count is one case. ``find_and_test_bkpts``
-    reads that count as a cap of ``regimes - 1`` accepted breaks.
+
+def late_algo_param_combos(params: dict) -> Iterator[dict]:
+    """Depth × search × regime-count × break-cap grid for one kernel case.
+
+    An empty ``algo.regimes`` is omitted. Each listed count is still one
+    case so a model-based dimred draw can be paired with its own rank.
+    ``algo.regimes`` is not a kernel-search cap. An empty ``algo.max_breaks``
+    is omitted, which leaves the search uncapped. Each listed cap is one case.
     """
     depths = params["algo"].get("depth", [1])
     search_methods = params["algo"].get("search_method", [SearchMethod.DYNP])
-    regimes = params["algo"].get("regimes") or [None]
-    if not isinstance(regimes, list):
-        regimes = [regimes]
-    if not regimes:
-        regimes = [None]
+    regimes = _sweep_values(params["algo"].get("regimes"))
+    caps = _sweep_values(params["algo"].get("max_breaks"))
     for depth in depths:
         for search in search_methods:
             for regime in regimes:
-                combo = {"depth": depth, "search_method": search}
-                if regime is not None:
-                    combo["regimes"] = int(regime)
-                yield combo
+                for cap in caps:
+                    combo = {"depth": depth, "search_method": search}
+                    if regime is not None:
+                        combo["regimes"] = int(regime)
+                    if cap is not None:
+                        combo["max_breaks"] = int(cap)
+                    yield combo
 
 
 def _dimred_regime_mismatch(dimred_algo: dict, late: dict) -> bool:
@@ -144,13 +154,13 @@ def _dimred_regime_mismatch(dimred_algo: dict, late: dict) -> bool:
 
 
 def _accepted_break_cap(algo: dict) -> int | None:
-    """Maximum accepted breaks from ``algo.regimes``, or None when unset.
+    """Maximum accepted breaks from ``algo.max_breaks``, or None when unset.
 
-    Regime count is one more than the number of breaks. An empty list
-    leaves the recursion uncapped. A list uses its first entry; the
-    grid yields one count per case.
+    An empty list leaves the recursion uncapped. A list uses its first
+    entry; the grid yields one count per case. ``0`` accepts nothing.
+    ``algo.regimes`` is the classical state count and is not read here.
     """
-    raw = algo.get("regimes")
+    raw = algo.get("max_breaks")
     if raw is None or raw == []:
         return None
     if isinstance(raw, (list, tuple)):
@@ -158,9 +168,9 @@ def _accepted_break_cap(algo: dict) -> int | None:
             return None
         raw = raw[0]
     count = int(raw)
-    if count < 1:
+    if count < 0:
         return None
-    return count - 1
+    return count
 
 
 def _cost_and_params(kernel_params: dict) -> tuple[str, dict | None]:
@@ -393,9 +403,10 @@ def find_and_test_bkpts(
 
     Every frame in ``mapped_dfs`` is concatenated column-wise for the
     ruptures search. The accept/reject test uses the first mapping only.
-    When ``algo.regimes`` is set, accepted breaks stop at ``regimes - 1``,
-    taking the lowest p-value and then the highest statistic. An empty
-    list leaves the recursion uncapped.
+    When ``algo.max_breaks`` is set, the frontier search accepts at most
+    that many breaks, taking the lowest p-value and then the highest
+    statistic. An empty list leaves the recursion uncapped. ``algo.regimes``
+    does not cap the search.
     """
     depth = int(case_params["algo"].get("depth", 1))
     search_method = case_params["algo"].get("search_method", SearchMethod.DYNP)

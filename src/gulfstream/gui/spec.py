@@ -225,10 +225,22 @@ _ALGO: list[FieldSpec] = [
         tier=Tier.SIMPLE,
         minimum=1,
         help=(
-            "How many regimes to find. Classical models use this as the state "
-            "count. Kernel search accepts at most one fewer breakpoint than "
-            "this, keeping the strongest splits. Leave empty for an uncapped "
-            "kernel search."
+            "How many regimes to find. Classical models and model-based "
+            "dimensionality reduction use this as the state count."
+        ),
+    ),
+    _spec(
+        "algo.max_breaks",
+        "Maximum breakpoints",
+        kind=FieldKind.INT,
+        sweep=True,
+        page=Page.DETECTION,
+        group="Approach",
+        minimum=0,
+        help=(
+            "Upper bound on breakpoints the kernel search may accept. "
+            "It keeps the strongest splits and stops at this count. "
+            "Leave empty for no cap. Classical detectors ignore this."
         ),
     ),
     _spec(

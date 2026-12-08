@@ -110,6 +110,7 @@ class AlgoConfig(BaseModel):
     include_last_regime: list[bool] = Field(default_factory=lambda: [True])
     entropy_window: list[int] = Field(default_factory=list)
     regimes: list[int] = Field(default_factory=list)
+    max_breaks: list[int] = Field(default_factory=list)
     dmd_stride: list[int] = Field(default_factory=list)
     dmd_rolling_window: list[int] = Field(default_factory=list)
     tsne_perplexity: list[float] = Field(default_factory=list)
@@ -158,6 +159,7 @@ class AlgoConfig(BaseModel):
         "include_last_regime",
         "entropy_window",
         "regimes",
+        "max_breaks",
         "dmd_stride",
         "dmd_rolling_window",
         "tsne_perplexity",
@@ -473,10 +475,9 @@ class ZScoreConfig(BaseModel):
 class BkptSelectionConfig(BaseModel):
     """Elbow / LASSO breakpoint-count learning, opt-in pre-processing (``bkpt_selection`` section).
 
-    Disabled by default. When enabled, overrides ``algo.regimes`` before the
-    detection grid runs. Classical detectors read that count as the number
-    of states. Kernel search accepts at most ``regimes - 1`` breaks. See
-    :mod:`gulfstream.detection.bkpt_selection`.
+    Disabled by default. When enabled, overrides ``algo.regimes`` (state
+    count) and ``algo.max_breaks`` (kernel-search cap) before the detection
+    grid runs. See :mod:`gulfstream.detection.bkpt_selection`.
     """
 
     model_config = ConfigDict(extra="allow")
