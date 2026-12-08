@@ -2,14 +2,23 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import polars as pl
+import pytest
 
+from gulfstream.common.config import load_config
+from gulfstream.common.frames import from_numpy
 from gulfstream.detection.algorithm import (
     _dimred_regime_mismatch,
     find_and_test_bkpts,
     late_algo_param_combos,
 )
+from gulfstream.pipelines.single_pass import run_single_segmentation
+
+_ROOT = Path(__file__).resolve().parents[2]
+_GRAPH1 = _ROOT / "config" / "graph1"
 
 
 def _frame(n: int = 200) -> tuple[pl.DataFrame, list[str]]:
@@ -164,6 +173,39 @@ def test_late_algo_param_combos_sweeps_max_breaks() -> None:
         (4, 0),
         (4, 3),
     ]
+
+
+def _abc_return_frame() -> pl.DataFrame:
+    """Four 200-row blocks, means 0, 2, -2, 0. Breaks at 200, 400 and 600."""
+    rng = np.random.default_rng(3)
+    blocks = [rng.normal(size=(200, 4)) + mean for mean in (0.0, 2.0, -2.0, 0.0)]
+    return from_numpy(np.vstack(blocks), columns=["f0", "f1", "f2", "f3"])
+
+
+def _graph1_params(name: str) -> dict:
+    cfg = load_config(
+        _GRAPH1 / name,
+        img_dir="outputs/img",
+        log_dir="outputs/log",
+    )
+    return cfg.to_params()
+
+
+@pytest.mark.slow
+def test_kmeans_regimes_three_keeps_three_breaks_and_default_core_does_too() -> None:
+    """``regimes: [3]`` is a k-means state count, not a two-break cap.
+
+    ``default_core.yaml`` has no ``random_state``, so the RFF map follows the
+    global RNG. Seed 0 makes that call repeatable.
+    """
+    df = _abc_return_frame()
+    expected = [200, 400, 600]
+    np.random.seed(0)
+    kmeans = run_single_segmentation(df, _graph1_params("graph1_kmeans_dimred.yaml"))
+    assert kmeans.bkpts == expected
+    np.random.seed(0)
+    core = run_single_segmentation(df, _graph1_params("default_core.yaml"))
+    assert core.bkpts == expected
 
 
 def test_dimred_regime_mismatch_skips_the_other_sweep_value() -> None:
