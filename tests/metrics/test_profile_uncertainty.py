@@ -74,7 +74,9 @@ def test_omitted_sources_call_profile_and_skip_bootstrap() -> None:
 
     with (
         patch("gulfstream.metrics.uncertainty._profile_bands", _profile),
-        patch("gulfstream.metrics.uncertainty._collect_robustness_samples", _robustness),
+        patch(
+            "gulfstream.metrics.uncertainty._collect_robustness_samples", _robustness
+        ),
         patch("gulfstream.metrics.uncertainty._collect_bootstrap_samples", _bootstrap),
     ):
         out = evaluate_uncertainty(df, {"uncertainty": {"enabled": True}}, baseline)
@@ -129,3 +131,26 @@ def test_profile_band_covers_the_true_break_on_most_seeds() -> None:
         lo, hi = out.bkpt_ci[detected]
         hits += int(lo <= 300 <= hi)
     assert hits >= 80
+
+
+def test_iid_profile_band_matches_plain_residual_variance_reference() -> None:
+    """``iid`` is the pre-``long_run`` band: ``sigma2 = min SSE / (n - 2)``."""
+    from gulfstream.metrics.uncertainty import (
+        _PROFILE_MARGIN,
+        _profile_band_on_segment,
+        _profile_critical_value,
+    )
+
+    rng = np.random.default_rng(0)
+    y = rng.standard_normal(300)
+    y[150:] += 1.0
+    costs = _two_segment_sse(y)
+    lo, hi = _PROFILE_MARGIN, y.size - _PROFILE_MARGIN
+    window = costs[lo - 1 : hi]
+    lr = (window - window.min()) / (window.min() / (y.size - 2))
+    keep = np.flatnonzero(lr <= _profile_critical_value(0.9))
+    expected = (lo + int(keep[0]), lo + int(keep[-1]))
+    info: dict = {}
+    got = _profile_band_on_segment(y, 0, 150, level=0.9, variance="iid", info=info)
+    assert got == expected
+    assert info["profile_lrv_factor"] == 1.0
