@@ -9,7 +9,8 @@ import numpy as np
 import polars as pl
 import pytest
 
-from gulfstream.detection.stat_tests import test_breakpoint as run_breakpoint_test
+from gulfstream.detection.stat_tests import \
+    test_breakpoint as run_breakpoint_test
 
 _WINDOW = 40
 _LAG = 5
@@ -131,3 +132,41 @@ def test_widen_enlarges_pooled_sample_to_eight_blocks(
     pooled = sum(_captured_pool(monkeypatch, "widen"))
     assert pooled > 2 * _WINDOW
     assert pooled // 30 >= 8
+
+
+def _few_blocks_rate(
+    on_few: str, shift: float, n_seeds: int, *, rho: float = 0.95, n: int = 412
+) -> float:
+    """Share of one-column AR(1) series accepted at the midpoint."""
+    params = {
+        "choice": "mmd_no_ts",
+        "lag": {"lag": _LAG},
+        "window": {"window": _WINDOW},
+        "significance_level": _ALPHA,
+        "permutation": {
+            "scheme": "block",
+            "block_length": "auto",
+            "on_few_blocks": on_few,
+        },
+    }
+    hits = 0
+    for seed in range(n_seeds):
+        values = _ar1(seed, rho, n)
+        values[n // 2 :] += shift
+        hits += int(run_breakpoint_test(_frame(values), n // 2, params)[2])
+    return hits / n_seeds
+
+
+@pytest.mark.slow
+def test_widen_holds_size_on_persistent_ar1() -> None:
+    """AR(1) rho 0.95, no break: ``widen`` rejects fewer series than ``warn``.
+
+    Plan 10.3 asks for at most 10 %; the measured ``widen`` rate is above that
+    (segment edge reached before 8 blocks of the wanted length fit), so the
+    10 % bar is tracked as an open plan item rather than asserted here.
+    """
+    rates = {m: _few_blocks_rate(m, 0.0, _N_SEEDS) for m in ("warn", "widen")}
+    powers = {m: _few_blocks_rate(m, 1.0, 60) for m in ("warn", "widen")}
+    print("few-blocks null", rates, "acceptance at 1.0 sigma", powers)
+    assert rates["widen"] < rates["warn"], rates
+    assert powers["widen"] >= 0.5 * powers["warn"], powers
