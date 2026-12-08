@@ -23,6 +23,9 @@ _PROFILE_LEVEL_HI = 0.95
 _PROFILE_CRIT_90 = 5.94
 _PROFILE_CRIT_95 = 7.35
 _PROFILE_MARGIN = 10
+# Robustness perturbations plus a Hansen profile band. Bootstrap stays opt-in:
+# ``within_regime`` replicates contain the baseline break by construction.
+_DEFAULT_SOURCES = ("robustness", "profile")
 
 
 def _slim_params(params: dict) -> dict:
@@ -388,6 +391,8 @@ def evaluate_uncertainty(
     breakpoints. ``profile`` is a Hansen likelihood-ratio band on the
     mapped search frame and is not expanded to contain the baseline break.
     When both are present, the profile interval is the reported band.
+    A baseline break that falls outside its own profile band is appended to
+    ``low_confidence_bkpts``. The default sources are robustness and profile.
     """
     cfg = params.get("uncertainty") or {}
     if not cfg.get("enabled", False):
@@ -395,7 +400,7 @@ def evaluate_uncertainty(
 
     level = float(cfg.get("level", 0.9))
     tolerance = int(cfg.get("match_tolerance", 5))
-    sources = [str(s).lower() for s in (cfg.get("sources") or ["robustness", "bootstrap"])]
+    sources = [str(s).lower() for s in (cfg.get("sources") or _DEFAULT_SOURCES)]
     samples: list[list[int]] = []
     profile_ci: dict[int, tuple[int, int]] = {}
 
@@ -434,11 +439,11 @@ def evaluate_uncertainty(
         logger.warning("Uncertainty enabled but no ensemble samples collected.")
         return baseline
 
-    # Low confidence: wide bands relative to series length
+    # Low confidence: wide bands, or a profile band that misses its own break.
     width_thresh = max(tolerance * 3, int(0.02 * df.height))
     low = [b for b, (lo, hi) in ci.items() if (hi - lo) > width_thresh]
-    # Merge with existing low_confidence from persistence
-    low = sorted(set(list(baseline.low_confidence_bkpts or []) + low))
+    missed = [b for b, (lo, hi) in profile_ci.items() if b < lo or b > hi]
+    low = sorted(set(list(baseline.low_confidence_bkpts or []) + low + missed))
 
     logger.info("Uncertainty bands (level=%.2f): %s", level, ci)
     return SegmentResults(

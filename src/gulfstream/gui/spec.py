@@ -1245,7 +1245,9 @@ _STAGES: list[FieldSpec] = [
         depends_on="uncertainty.enabled",
         depends_value=True,
         help="'robustness', 'bootstrap', and/or 'profile'. "
-        "'profile' is a Hansen likelihood-ratio band on the mapped search frame.",
+        "The default is robustness and profile. "
+        "'profile' is a Hansen likelihood-ratio band on the mapped search frame "
+        "and can leave out the baseline break.",
     ),
     _spec(
         "uncertainty.level",
@@ -1301,7 +1303,8 @@ _STAGES: list[FieldSpec] = [
         depends_on="uncertainty.enabled",
         depends_value=True,
         help="Within regime resamples inside each detected regime and keeps those "
-        "regimes in order. Circular resamples the whole series and can wrap "
+        "regimes in order, so every replicate contains the baseline break by "
+        "construction. Circular resamples the whole series and can wrap "
         "across the ends.",
     ),
     # Export / events

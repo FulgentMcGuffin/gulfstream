@@ -413,12 +413,17 @@ class PanelConfig(BaseModel):
 
 
 class UncertaintyConfig(BaseModel):
-    """Calibrated uncertainty bands on breakpoints (``uncertainty`` section)."""
+    """Calibrated uncertainty bands on breakpoints (``uncertainty`` section).
+
+    ``sources`` defaults to robustness perturbations and a Hansen profile
+    band. ``bootstrap`` stays available. ``bootstrap_scheme: within_regime``
+    replicates contain the baseline break by construction.
+    """
 
     model_config = ConfigDict(extra="allow")
 
     enabled: bool = False
-    sources: list[str] = Field(default_factory=lambda: ["robustness", "bootstrap"])
+    sources: list[str] = Field(default_factory=lambda: ["robustness", "profile"])
     level: float = 0.9
     match_tolerance: int = 5
     n_bootstrap: int = 8
