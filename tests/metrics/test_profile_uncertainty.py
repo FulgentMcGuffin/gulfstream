@@ -154,3 +154,22 @@ def test_iid_profile_band_matches_plain_residual_variance_reference() -> None:
     got = _profile_band_on_segment(y, 0, 150, level=0.9, variance="iid", info=info)
     assert got == expected
     assert info["profile_lrv_factor"] == 1.0
+
+
+def test_long_run_band_widens_under_ar1_noise() -> None:
+    """AR(1) rho 0.8: ``long_run`` band >= 3x the ``iid`` band, factor in [5, 15]."""
+    from gulfstream.metrics.uncertainty import _profile_band_on_segment
+
+    rng = np.random.default_rng(0)
+    eps = rng.standard_normal(600)
+    y = np.empty(600)
+    y[0] = eps[0]
+    for t in range(1, 600):
+        y[t] = 0.8 * y[t - 1] + eps[t]
+    y[300:] += 1.0
+    info: dict = {}
+    iid = _profile_band_on_segment(y, 0, 300, level=0.9, variance="iid")
+    lr = _profile_band_on_segment(y, 0, 300, level=0.9, variance="long_run", info=info)
+    assert iid is not None and lr is not None
+    assert lr[1] - lr[0] >= 3 * (iid[1] - iid[0])
+    assert 5 <= info["profile_lrv_factor"] <= 15
