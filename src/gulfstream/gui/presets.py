@@ -26,6 +26,7 @@ from gulfstream.workflow.bundle import (
 #: Human titles for the shipped configs, keyed by filename stem.
 _TITLES: dict[str, str] = {
     "default_core": "Standard detection",
+    "graph1_calibrated": "Calibrated detection for persistent series",
     "full_graph1": "Standard detection with robustness checks",
     "full_graph2": "Detection plus iterative refinement",
     "graph1_bocpd_search": "Bayesian online change-point search",
