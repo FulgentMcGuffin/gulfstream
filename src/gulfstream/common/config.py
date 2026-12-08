@@ -107,7 +107,7 @@ class AlgoConfig(BaseModel):
         default_factory=lambda: [PostProcessing.MAJORITY_VOTING]
     )
     min_regime_length: list[int] = Field(default_factory=lambda: [20])
-    include_last_regime: list[bool] = Field(default_factory=lambda: [True])
+    include_last_regime: list[bool] = Field(default_factory=lambda: [False])
     entropy_window: list[int] = Field(default_factory=list)
     regimes: list[int] = Field(default_factory=list)
     max_breaks: list[int] = Field(default_factory=list)

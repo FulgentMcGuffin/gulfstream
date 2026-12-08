@@ -51,7 +51,7 @@ _GRAPH1: dict[str, Any] = {
         "num_mappings": [1],
         "post_processing_method": [str(PostProcessing.MAJORITY_VOTING)],
         "min_regime_length": [20],
-        "include_last_regime": [True],
+        "include_last_regime": [False],
     },
     "test": {
         "choice": [str(StatTest.MMD_NO_TS)],

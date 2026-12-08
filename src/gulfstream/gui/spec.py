@@ -284,8 +284,9 @@ _ALGO: list[FieldSpec] = [
         page=Page.DETECTION,
         group="Search depth",
         help=(
-            "When on, keep the last change point even if the final regime is shorter "
-            "than the minimum length. When off, that short tail drops the last change point."
+            "Off by default. A final regime shorter than the minimum length drops the "
+            "last change point. Turn it on to keep that change point when the only "
+            "short piece is the open tail."
         ),
     ),
     _spec(
