@@ -851,7 +851,7 @@ Notebooks compare runs with `covering_metric`, `breakpoint_precision_recall_f1`,
 | ----------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | Streaming Graph 1       | `streaming.enabled` / `detect_regimes_incremental` | Expanding or rolling windows; optional `lock_prefix` for confirmed breaks           |
 | Panel joint breakpoints | `panel.enabled` / `detect_regimes_panel`           | Per-group segmentation → majority / intersection / union consensus; `panel_support` |
-| Uncertainty bands       | `uncertainty.enabled` → `SegmentResults.bkpt_ci`   | Default sources are robustness HP ensembles and a Hansen (2000) profile band on the mapped search frame (critical value 5.94 at 90% and 7.35 at 95%, linearly interpolated). A baseline break outside its profile band is low-confidence. `bootstrap` stays available. `bootstrap_scheme: within_regime` (default) resamples inside each baseline regime and keeps those regimes in order, so those replicates contain the baseline break by construction; `circular` wraps the whole series |
+| Uncertainty bands       | `uncertainty.enabled` → `SegmentResults.bkpt_ci`   | Default sources are robustness HP ensembles and a Hansen (2000) profile band on the mapped search frame (critical value 5.94 at 90% and 7.35 at 95%, linearly interpolated). A baseline break outside its profile band is low-confidence. `bootstrap` stays available. `bootstrap_scheme: within_regime` (default) resamples inside each baseline regime and keeps those regimes in order, so those replicates contain the baseline break by construction; `circular` wraps the whole series. `profile_variance: long_run` (default) multiplies the profile noise variance by `(1 + rho) / (1 - rho)`, `rho` the residual lag-1 autocorrelation at the best split clipped to [0, 0.98] (stored as `_uncertainty.profile_lrv_factor` per break); `iid` is the plain residual variance |
 | CI ribbon overlays      | `metrics.plot_ci_ribbons` (default true)           | Shaded index bands on regime plots from `bkpt_ci`                                   |
 | Excel export            | `export.excel`                                     | Breakpoints / CI / PanelSupport / Meta sheets; optional `path` or `dir`+`filename`  |
 | JSON event stream       | `events`                                           | NDJSON lines (`run_started`, `breakpoint_confirmed`, `run_complete`, …)             |
@@ -878,6 +878,7 @@ uncertainty:
   n_bootstrap: 8
   bootstrap_block: 20
   bootstrap_scheme: within_regime   # or circular (whole-series wrap)
+  profile_variance: long_run        # or iid (plain residual variance)
 
 metrics:
   plot_ci_ribbons: true   # shade bkpt_ci bands on regime plots

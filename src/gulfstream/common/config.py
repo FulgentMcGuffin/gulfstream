@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from gulfstream.common.options import (
     BkptSelectionMethod,
     BootstrapScheme,
+    ProfileVariance,
     ClassicalDetector,
     DetectionBackend,
     DimredMethod,
@@ -437,6 +438,7 @@ class UncertaintyConfig(BaseModel):
     n_bootstrap: int = 8
     bootstrap_block: int = 20
     bootstrap_scheme: BootstrapScheme = BootstrapScheme.WITHIN_REGIME
+    profile_variance: ProfileVariance = ProfileVariance.LONG_RUN
 
 
 class ExcelExportConfig(BaseModel):

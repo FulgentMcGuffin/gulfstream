@@ -8,7 +8,7 @@ import numpy as np
 import polars as pl
 
 from gulfstream.common import frames
-from gulfstream.common.options import BootstrapScheme
+from gulfstream.common.options import BootstrapScheme, ProfileVariance
 from gulfstream.common.results import SegmentResults
 from gulfstream.metrics import evaluation as evaluation_tools
 from gulfstream.metrics import robustness as robustness_mod
@@ -270,6 +270,21 @@ def _mapped_search_matrix(df: pl.DataFrame, params: dict) -> np.ndarray:
     return frames.to_numpy(search)
 
 
+def _lrv_factor(projected: np.ndarray, split: int) -> float:
+    """``(1 + rho) / (1 - rho)`` for the lag-1 autocorrelation of split residuals.
+
+    Residuals are taken around the two segment means at ``split``;
+    ``rho`` is clipped to ``[0, 0.98]``.
+    """
+    resid = projected.astype(float).copy()
+    resid[:split] -= resid[:split].mean()
+    resid[split:] -= resid[split:].mean()
+    denom = float(resid @ resid)
+    rho = float(resid[1:] @ resid[:-1]) / denom if denom > 0.0 else 0.0
+    rho = min(max(rho, 0.0), 0.98)
+    return (1.0 + rho) / (1.0 - rho)
+
+
 def _profile_band_on_segment(
     segment: np.ndarray,
     origin: int,
@@ -277,6 +292,8 @@ def _profile_band_on_segment(
     *,
     level: float,
     margin: int = _PROFILE_MARGIN,
+    variance: ProfileVariance | str = ProfileVariance.LONG_RUN,
+    info: dict | None = None,
 ) -> tuple[int, int] | None:
     """Smallest and largest split whose likelihood ratio stays within ``level``.
 
@@ -284,7 +301,10 @@ def _profile_band_on_segment(
     direction is the unit difference of the means on either side of
     ``break_at``. ``SSE`` is the two-segment ℓ2 cost of the projected series,
     ``sigma2 = min SSE / (n - 2)``, and ``LR = (SSE - min SSE) / sigma2``.
-    Splits run over local indices ``[margin, n - margin]``.
+    Splits run over local indices ``[margin, n - margin]``. With
+    ``variance="long_run"`` ``sigma2`` is multiplied by ``_lrv_factor`` at the
+    best split; that factor is stored in ``info["profile_lrv_factor"]``
+    (``1.0`` for ``iid``).
     """
     values = np.asarray(segment, dtype=float)
     if values.ndim == 1:
@@ -308,6 +328,12 @@ def _profile_band_on_segment(
         return None
     min_sse = float(np.min(window))
     sigma2 = min_sse / (n - 2)
+    factor = 1.0
+    if ProfileVariance(variance) is ProfileVariance.LONG_RUN:
+        factor = _lrv_factor(projected, k_lo + int(np.argmin(window)))
+        sigma2 *= factor
+    if info is not None:
+        info["profile_lrv_factor"] = factor
     if not np.isfinite(sigma2) or sigma2 <= 0.0:
         keep = np.flatnonzero(np.isclose(window, min_sse))
     else:
@@ -324,22 +350,32 @@ def _profile_bands(
     bkpts: list[int],
     *,
     level: float,
+    variance: ProfileVariance | str = ProfileVariance.LONG_RUN,
+    factors: dict[int, float] | None = None,
 ) -> dict[int, tuple[int, int]]:
-    """Hansen profile band for each baseline break. The band need not contain it."""
+    """Hansen profile band for each baseline break. The band need not contain it.
+
+    ``factors``, when given, receives ``profile_lrv_factor`` per break.
+    """
     if not bkpts or df.height == 0:
         return {}
     matrix = _mapped_search_matrix(df, params)
     n = int(matrix.shape[0])
     bands: dict[int, tuple[int, int]] = {}
     for left, break_at, right in _break_neighbourhoods(n, bkpts):
+        info: dict = {}
         band = _profile_band_on_segment(
             matrix[left:right],
             left,
             break_at,
             level=level,
+            variance=variance,
+            info=info,
         )
         if band is not None:
             bands[break_at] = band
+            if factors is not None and "profile_lrv_factor" in info:
+                factors[break_at] = info["profile_lrv_factor"]
     return bands
 
 
@@ -404,8 +440,19 @@ def evaluate_uncertainty(
     samples: list[list[int]] = []
     profile_ci: dict[int, tuple[int, int]] = {}
 
+    variance = ProfileVariance(
+        str(cfg.get("profile_variance") or ProfileVariance.LONG_RUN).lower()
+    )
+    lrv_factors: dict[int, float] = {}
     if "profile" in sources:
-        profile_ci = _profile_bands(df, params, list(baseline.bkpts), level=level)
+        profile_ci = _profile_bands(
+            df,
+            params,
+            list(baseline.bkpts),
+            level=level,
+            variance=variance,
+            factors=lrv_factors,
+        )
     if "robustness" in sources:
         samples.extend(_collect_robustness_samples(df, params))
     scheme = _bootstrap_scheme(
@@ -457,7 +504,11 @@ def evaluate_uncertainty(
                 "sources": sources,
                 "bootstrap_scheme": str(scheme),
                 **(
-                    {"profile_crit": _profile_critical_value(level)}
+                    {
+                        "profile_crit": _profile_critical_value(level),
+                        "profile_variance": str(variance),
+                        "profile_lrv_factor": dict(lrv_factors),
+                    }
                     if "profile" in sources
                     else {}
                 ),

@@ -136,6 +136,17 @@ class BootstrapScheme(StrEnum):
     WITHIN_REGIME = "within_regime"
 
 
+class ProfileVariance(StrEnum):
+    """Noise variance of the profile band (``uncertainty.profile_variance``).
+
+    ``iid`` uses the residual variance. ``long_run`` scales it by
+    ``(1 + rho) / (1 - rho)`` from the residual lag-1 autocorrelation.
+    """
+
+    IID = "iid"
+    LONG_RUN = "long_run"
+
+
 class ClassicalDetector(StrEnum):
     """Hard-label classical detectors (``algo.regime_detection_algorithm``)."""
 

@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from gulfstream.common.options import (
     BkptSelectionMethod,
     BootstrapScheme,
+    ProfileVariance,
     ClassicalDetector,
     DetectionBackend,
     DimredMethod,
@@ -1321,6 +1322,20 @@ _STAGES: list[FieldSpec] = [
         "regimes in order, so every replicate contains the baseline break by "
         "construction. Circular resamples the whole series and can wrap "
         "across the ends.",
+    ),
+    _spec(
+        "uncertainty.profile_variance",
+        "Profile band variance",
+        kind=FieldKind.ENUM,
+        enum=ProfileVariance,
+        page=Page.EXTRAS,
+        group="Uncertainty",
+        depends_on="uncertainty.enabled",
+        depends_value=True,
+        help="Long run scales the profile band's noise variance by "
+        "(1 + rho) / (1 - rho) from the residual lag-1 autocorrelation, "
+        "widening bands under autocorrelated noise. IID uses the plain "
+        "residual variance.",
     ),
     # Export / events
     _spec(
