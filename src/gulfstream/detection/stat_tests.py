@@ -21,7 +21,7 @@ from __future__ import annotations
 import itertools
 import logging
 import math
-from typing import Callable, Iterator
+from typing import Callable, Iterator, NamedTuple
 
 import numpy as np
 import polars as pl
@@ -120,6 +120,7 @@ def _selection_null_mode(test: dict) -> str:
     if raw is None or raw == "":
         return "none"
     return str(raw).strip().lower()
+
 
 def test_param_combos(params: dict) -> Iterator[dict]:
     """Yield single-combo test parameter dicts."""
@@ -238,7 +239,9 @@ def _pooled_cov(x: np.ndarray, y: np.ndarray, *, ridge: float = 1e-6) -> np.ndar
     return pooled + ridge * np.eye(p)
 
 
-def _maybe_pca_reduce(x: np.ndarray, y: np.ndarray, *, max_dim: int = 5) -> tuple[np.ndarray, np.ndarray]:
+def _maybe_pca_reduce(
+    x: np.ndarray, y: np.ndarray, *, max_dim: int = 5
+) -> tuple[np.ndarray, np.ndarray]:
     """Project to a few PCs when dimension is large relative to sample size."""
     n, m = len(x), len(y)
     p = x.shape[1]
@@ -251,7 +254,9 @@ def _maybe_pca_reduce(x: np.ndarray, y: np.ndarray, *, max_dim: int = 5) -> tupl
     return scores[:n], scores[n:]
 
 
-def _hotelling_t2_stat(x: np.ndarray, y: np.ndarray, gamma: float | None = None) -> float:
+def _hotelling_t2_stat(
+    x: np.ndarray, y: np.ndarray, gamma: float | None = None
+) -> float:
     """Two-sample Hotelling T² statistic (gamma unused)."""
     x, y = _maybe_pca_reduce(x, y)
     n, m = len(x), len(y)
@@ -438,7 +443,19 @@ def _bias_bounded_block_length(
     return int(min(max(1, n // 4), max(_auto_block_length(pooled, n_left), wanted)))
 
 
+class BlockLength(NamedTuple):
+    """Automatic block length: ``length`` clipped to ``[1, n/4]``, ``wanted`` unclipped."""
+
+    length: int
+    wanted: int
+
+
 def _auto_block_length(pooled: np.ndarray, n_left: int) -> int:
+    """Clipped length of :func:`_auto_block_length_wanted`."""
+    return _auto_block_length_wanted(pooled, n_left).length
+
+
+def _auto_block_length_wanted(pooled: np.ndarray, n_left: int) -> BlockLength:
     """``L = ceil((1 + rho) / (1 - rho))``, clipped to ``[1, n/4]``.
 
     ``rho`` is a one-sided 95% upper bound on the average lag-1 autocorrelation
@@ -448,7 +465,8 @@ def _auto_block_length(pooled: np.ndarray, n_left: int) -> int:
     standard error of the average of the two window estimates. ``L`` is the
     integrated autocorrelation time of an AR(1) at that bound. When the bound
     is at least 0.8, ``L`` is at least :data:`_PERSISTENT_BLOCK_FLOOR` so a
-    short window does not under-block. ``rho >= 1`` uses the upper clip.
+    short window does not under-block. ``rho >= 1`` wants ``n`` (the upper
+    clip applies to ``length`` only; ``wanted`` is the unclipped value).
     """
     n = int(pooled.shape[0])
     upper = max(1, n // 4)
@@ -466,12 +484,13 @@ def _auto_block_length(pooled: np.ndarray, n_left: int) -> int:
     if math.isfinite(se):
         rho = min(1.0, rho + _RHO_UPPER_Z * se)
     if rho >= 1.0:
-        length = upper
+        length = n
     else:
         length = math.ceil((1.0 + rho) / (1.0 - rho))
     if rho >= _PERSISTENT_RHO:
         length = max(length, _PERSISTENT_BLOCK_FLOOR)
-    return int(min(upper, max(1, length)))
+    length = max(1, length)
+    return BlockLength(int(min(upper, length)), int(length))
 
 
 def _resolve_block_length(
@@ -490,7 +509,9 @@ def _resolve_block_length(
                 "block_length must be a positive integer or 'auto', "
                 f"got {block_length!r}"
             )
-    if isinstance(block_length, bool) or not isinstance(block_length, (int, np.integer)):
+    if isinstance(block_length, bool) or not isinstance(
+        block_length, (int, np.integer)
+    ):
         raise ValueError(
             "block_length must be a positive integer or 'auto', "
             f"got {block_length!r}"

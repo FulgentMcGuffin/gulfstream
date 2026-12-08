@@ -16,6 +16,7 @@ from gulfstream.detection.stat_tests import (
     _PERSISTENT_RHO,
     _RHO_UPPER_Z,
     _auto_block_length,
+    _auto_block_length_wanted,
     _circular_block_permute,
     _lag1_autocorr,
     _permutation_test,
@@ -341,3 +342,14 @@ def test_block_mmd_accepts_a_large_shift_at_every_fixed_length() -> None:
             for left, right in trials
         )
         assert accepted / len(trials) >= 0.9, (length, accepted, len(trials))
+
+
+def test_auto_block_length_wanted_reports_unclipped() -> None:
+    rng = np.random.default_rng(0)
+    x = np.cumsum(rng.standard_normal(80)).reshape(-1, 1)
+    got = _auto_block_length_wanted(x, 40)
+    assert got.length == _auto_block_length(x, 40) == 20
+    assert got.wanted > got.length
+    iid = rng.standard_normal((400, 1))
+    got = _auto_block_length_wanted(iid, 200)
+    assert got.length == got.wanted
