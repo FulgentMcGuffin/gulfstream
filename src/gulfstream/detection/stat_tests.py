@@ -951,6 +951,15 @@ def _blocks_short(pooled: np.ndarray, n_left: int, block_length: int | str) -> b
     )
 
 
+def _cap_block_length(
+    left: pl.DataFrame, right: pl.DataFrame, block_length: int | str
+) -> int:
+    """Block length capped at ``n // 8`` so 8 blocks fit once widening has stopped."""
+    pooled = np.vstack([frames.to_numpy(left), frames.to_numpy(right)])
+    length = _resolve_block_length(pooled, block_length, left.height)
+    return max(1, min(length, pooled.shape[0] // _MIN_BLOCKS))
+
+
 def _window_pair(
     series: pl.DataFrame, bkpt: int, lag: int, window: int, sample_size: int
 ) -> tuple[pl.DataFrame, pl.DataFrame] | None:
@@ -1053,6 +1062,12 @@ def test_breakpoint(
     if pair is None:
         return 0.0, 1.0, False
     left, right = pair
+    block_length = perm["block_length"]
+    if (
+        _normalise_scheme(perm["scheme"]) is PermutationScheme.BLOCK
+        and perm["on_few_blocks"] == OnFewBlocks.WIDEN
+    ):
+        block_length = _cap_block_length(left, right, block_length)
 
     if choice in (StatTest.MMD_NO_TS, StatTest.MMD_TS, StatTest.MMD_PERM):
         return run_mmd_test(
@@ -1061,7 +1076,7 @@ def test_breakpoint(
             n_permutations=n_perm,
             significance_level=sig,
             scheme=perm["scheme"],
-            block_length=perm["block_length"],
+            block_length=block_length,
             test_name=str(choice),
         )
     if choice == StatTest.MMD_UNBIASED:
@@ -1072,7 +1087,7 @@ def test_breakpoint(
             significance_level=sig,
             unbiased=True,
             scheme=perm["scheme"],
-            block_length=perm["block_length"],
+            block_length=block_length,
             test_name=str(choice),
         )
     if choice == StatTest.MMD_LINEAR:
@@ -1083,7 +1098,7 @@ def test_breakpoint(
             significance_level=sig,
             linear=True,
             scheme=perm["scheme"],
-            block_length=perm["block_length"],
+            block_length=block_length,
             test_name=str(choice),
         )
     if choice == StatTest.ENERGY_DISTANCE:
@@ -1093,7 +1108,7 @@ def test_breakpoint(
             n_permutations=n_perm,
             significance_level=sig,
             scheme=perm["scheme"],
-            block_length=perm["block_length"],
+            block_length=block_length,
             test_name=str(choice),
         )
     if choice == StatTest.HOTELLING_T2:
@@ -1105,7 +1120,7 @@ def test_breakpoint(
             n_permutations=n_perm,
             significance_level=sig,
             scheme=perm["scheme"],
-            block_length=perm["block_length"],
+            block_length=block_length,
             test_name=str(choice),
         )
     if choice == StatTest.KS_PCA:
