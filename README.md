@@ -580,7 +580,7 @@ Hard-label path (`detection_backend: classical`). Each emits labels → breakpoi
 | Change-in-covariance   | `change_in_covariance`     | Rolling corr/cov path → loading/cov breaks          |
 
 
-`algo.hmm_n_init` (default 1) is the number of Gaussian HMM fits for the `hmm` detector and for `dimred: hmm`. Start `i` is seeded with `algo.random_state + i` and the fit with the highest `score()` is kept. An omitted `random_state` with `hmm_n_init` 1 stays unseeded, which is today's single fit. An omitted seed with more than one restart uses seeds `0, 1, …`.
+`algo.hmm_n_init` (default 1) is the number of Gaussian HMM fits for the `hmm` detector and for `dimred: hmm`. Start `i` is seeded with `algo.random_state + i` and the fit with the highest `score()` is kept. An omitted `random_state` with `hmm_n_init` 1 stays unseeded, which is today's single fit. An omitted seed with more than one restart uses seeds `0, 1, …`. `config/graph1/classical_hmm.yaml` sets `hmm_n_init: [5]` and `random_state: [42]`. On the manual Figure 11.1 series (seed 41, means A `[0, 0]`, B `[1.3, 0.6]`, C `[-0.4, 1.4]`, σ 0.8) that fit returns three breaks.
 
 `algo.hdp_fix_transitions` (default false) applies to `sticky_hdp_hmm`. When false, EM updates the transition matrix (`params="stmc"`). When true, that matrix stays at the sticky prior drawn for the fit (`params="smc"`, the `t` update omitted). Start probabilities, means, and covariances are still updated.
 

@@ -1,5 +1,6 @@
 algo:
   random_state: [42]
+  hmm_n_init: [5]
   detection_backend: [classical]
   dimred: [raw]
   feature_map_approx_method: [raw]

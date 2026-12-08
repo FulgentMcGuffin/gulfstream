@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from pathlib import Path
 
 import hmmlearn.hmm as hmmlearn_hmm
 import numpy as np
@@ -10,11 +11,17 @@ import polars as pl
 import pytest
 
 from gulfstream.common import frames, utils
-from gulfstream.common.config import AlgoConfig
+from gulfstream.common.config import AlgoConfig, load_config
+from gulfstream.common.frames import from_numpy
 from gulfstream.detection.postprocess import algo_results_to_segment
 from gulfstream.detection.time_index import convert_results
 from gulfstream.detectors import hmm as hmm_det
 from gulfstream.dimred.model_based.hmm import _hmm_dimred
+from gulfstream.pipelines.single_pass import run_single_segmentation
+
+_CLASSICAL_HMM = (
+    Path(__file__).resolve().parents[2] / "config" / "graph1" / "classical_hmm.yaml"
+)
 
 
 class _FakeHMM:
@@ -206,6 +213,35 @@ def _figure_11_1_frame() -> pl.DataFrame:
             "f1": values[:, 1],
         }
     )
+
+
+def _manual_figure_11_1_frame() -> pl.DataFrame:
+    """Manual Figure 11.1 means, not the equilateral side-1.6 stand-in.
+
+    ``default_rng(41)``, σ 0.8, A 200, B 150, A 150, C 200. Means are
+    A ``[0, 0]``, B ``[1.3, 0.6]``, C ``[-0.4, 1.4]``.
+    """
+    rng = np.random.default_rng(41)
+    means = {
+        "A": np.array([0.0, 0.0]),
+        "B": np.array([1.3, 0.6]),
+        "C": np.array([-0.4, 1.4]),
+    }
+    segments = ((0, 200, "A"), (200, 350, "B"), (350, 500, "A"), (500, 700, "C"))
+    values = np.zeros((700, 2))
+    for start, end, state in segments:
+        values[start:end] = rng.normal(0.0, 0.8, size=(end - start, 2)) + means[state]
+    return from_numpy(values, columns=["f0", "f1"])
+
+
+@pytest.mark.slow
+def test_classical_hmm_config_returns_three_breaks_on_manual_figure_11_1() -> None:
+    """Shipped HMM config (5 restarts, seed 42) finds the three manual breaks."""
+    cfg = load_config(_CLASSICAL_HMM, img_dir="outputs/img", log_dir="outputs/log")
+    assert cfg.algo.hmm_n_init == [5]
+    assert cfg.algo.random_state == [42]
+    result = run_single_segmentation(_manual_figure_11_1_frame(), cfg.to_params())
+    assert result.bkpts == [199, 347, 500]
 
 
 @pytest.mark.slow
