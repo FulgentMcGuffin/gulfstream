@@ -53,6 +53,17 @@ def test_auto_block_length_uses_lag1_and_clips() -> None:
     assert _auto_block_length(np.zeros((40, 2)), 20) == 1
 
 
+def test_auto_block_length_median_on_iid_shift_is_at_most_two() -> None:
+    """A 2σ mean shift on i.i.d. windows must not inflate the auto length."""
+    lengths = np.empty(60, dtype=int)
+    for seed in range(60):
+        rng = np.random.default_rng(seed)
+        left = rng.normal(size=(40, 3))
+        right = rng.normal(size=(40, 3)) + 2.0
+        lengths[seed] = _auto_block_length(np.vstack([left, right]), 40)
+    assert float(np.median(lengths)) <= 2.0
+
+
 def _rotated_blocks(n: int, length: int, offset: int) -> list[tuple[float, ...]]:
     rotated = np.roll(np.arange(n, dtype=float), offset)
     return [
