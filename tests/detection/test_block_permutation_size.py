@@ -97,3 +97,37 @@ def test_block_auto_holds_size_and_power_on_ar1() -> None:
         assert rate <= 0.10, (rho, rate, nulls)
     power = _rejection_rate(0.8, "block", shift=1.0)
     assert power >= 0.42, power
+
+
+def _captured_pool(monkeypatch: pytest.MonkeyPatch, on_few: str) -> tuple[int, int]:
+    """Left/right sizes handed to the permutation harness (412 rows, L=30)."""
+    from gulfstream.detection import stat_tests
+
+    seen: list[int] = []
+
+    def fake(left: pl.DataFrame, right: pl.DataFrame, **_: object):
+        seen.extend([left.height, right.height])
+        return 0.0, 1.0, False
+
+    monkeypatch.setattr(stat_tests, "run_mmd_test", fake)
+    params = {
+        "choice": "mmd_no_ts",
+        "lag": {"lag": _LAG},
+        "window": {"window": _WINDOW},
+        "permutation": {
+            "scheme": "block",
+            "block_length": 30,
+            "on_few_blocks": on_few,
+        },
+    }
+    run_breakpoint_test(_frame(_ar1(0, 0.5, 412)), 206, params)
+    return seen[0], seen[1]
+
+
+def test_widen_enlarges_pooled_sample_to_eight_blocks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert sum(_captured_pool(monkeypatch, "warn")) == 2 * _WINDOW
+    pooled = sum(_captured_pool(monkeypatch, "widen"))
+    assert pooled > 2 * _WINDOW
+    assert pooled // 30 >= 8
