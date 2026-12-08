@@ -59,6 +59,7 @@ def test_calibrated_yaml_samples_the_full_window() -> None:
     ]
     assert params["algo"]["min_regime_length"] == [20]
     assert params["test"]["selection_null"] == "search"
+    assert params["test"]["permutation"]["on_few_blocks"] == "widen"
 
 
 @pytest.mark.slow

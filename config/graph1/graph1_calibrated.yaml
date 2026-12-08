@@ -5,7 +5,8 @@
 # the pool to 80 rows (4–7 blocks). Two sides of 80 are a 160-row pool.
 # When the lag-1 bound is at least 0.8 the auto block length is at least 16,
 # and ceil(160 / 16) = 10 blocks. selection_null: search calibrates the
-# p-value of the split the search chose (max-statistic null).
+# p-value of the split the search chose (max-statistic null). on_few_blocks:
+# widen grows the test windows when too few blocks fit.
 algo:
   random_state: [42]
   dimred: [pca]
@@ -43,6 +44,7 @@ test:
   permutation:
     scheme: block
     block_length: auto
+    on_few_blocks: widen
   multiple_testing: bh
   selection_null: search
 
