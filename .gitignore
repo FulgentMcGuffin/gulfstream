@@ -35,6 +35,10 @@ shipready_results/**
 !.mex/context/architecture.md
 *mex_warnings.txt
 
+
+# Implementation
+IMPLEMENTATION_PLAN.md
+
 # Claude
 .claude/
 Claude outputs/
