@@ -786,9 +786,10 @@ _TEST: list[FieldSpec] = [
         depends_on="test.permutation.scheme",
         depends_value="block",
         help="Length of each block when the scheme is block. Type auto to set it from "
-        "the average lag-1 autocorrelation of the two windows, each after its own "
-        "mean is removed, or a positive integer. A length that leaves fewer than "
-        "8 blocks logs a warning to raise the test window.",
+        "a 95% upper bound on the average lag-1 autocorrelation of the two windows, "
+        "each after its own mean is removed. When that bound is at least 0.8 the "
+        "length is at least 16. Or type a positive integer. A length that leaves "
+        "fewer than 8 blocks logs a warning to raise the test window.",
     ),
 ]
 

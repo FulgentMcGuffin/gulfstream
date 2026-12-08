@@ -12,6 +12,9 @@ import pytest
 
 from gulfstream.detection import stat_tests
 from gulfstream.detection.stat_tests import (
+    _PERSISTENT_BLOCK_FLOOR,
+    _PERSISTENT_RHO,
+    _RHO_UPPER_Z,
     _auto_block_length,
     _circular_block_permute,
     _lag1_autocorr,
@@ -39,8 +42,21 @@ def test_auto_block_length_uses_lag1_and_clips() -> None:
         rho = _lag1_autocorr(window - window.mean())
         return min(1.0, max(-1.0, rho + (1.0 + 3.0 * rho) / window.size))
 
-    rho = 0.5 * (side_rho(column[:n_left]) + side_rho(column[n_left:]))
-    expected = int(min(80 // 4, max(1, math.ceil((1.0 + rho) / (1.0 - rho)))))
+    def side_se(window: np.ndarray, rho: float) -> float:
+        centered = window - window.mean()
+        if float(centered @ centered) == 0.0:
+            return 0.0
+        return math.sqrt(max(0.0, 1.0 - rho * rho) / window.size)
+
+    left, right = column[:n_left], column[n_left:]
+    rho_left, rho_right = side_rho(left), side_rho(right)
+    se = 0.5 * math.sqrt(side_se(left, rho_left) ** 2 + side_se(right, rho_right) ** 2)
+    rho = min(1.0, 0.5 * (rho_left + rho_right) + _RHO_UPPER_Z * se)
+    upper = 80 // 4
+    expected = upper if rho >= 1.0 else math.ceil((1.0 + rho) / (1.0 - rho))
+    if rho >= _PERSISTENT_RHO:
+        expected = max(expected, _PERSISTENT_BLOCK_FLOOR)
+    expected = int(min(upper, max(1, expected)))
     assert _auto_block_length(column.reshape(-1, 1), n_left) == expected
     np.testing.assert_allclose(
         _lag1_autocorr(column), np.corrcoef(column[:-1], column[1:])[0, 1]
@@ -51,6 +67,25 @@ def test_auto_block_length_uses_lag1_and_clips() -> None:
     assert _auto_block_length(trending.reshape(-1, 1), n_left) == 20
 
     assert _auto_block_length(np.zeros((40, 2)), 20) == 1
+
+
+def test_persistent_upper_bound_floors_the_block_length() -> None:
+    """A ρ = 0.95 window is not left on a block length below 16."""
+    rng = np.random.default_rng(0)
+    rho = 0.95
+    n = 40
+    scale = math.sqrt(1.0 - rho * rho)
+
+    def draw() -> np.ndarray:
+        values = np.empty(n)
+        values[0] = float(rng.normal())
+        shocks = rng.normal(size=n - 1)
+        for i in range(1, n):
+            values[i] = rho * values[i - 1] + scale * float(shocks[i - 1])
+        return values
+
+    pooled = np.concatenate([draw(), draw()]).reshape(-1, 1)
+    assert _auto_block_length(pooled, n) >= 16
 
 
 def test_auto_block_length_median_on_iid_shift_is_at_most_two() -> None:

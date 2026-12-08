@@ -57,6 +57,16 @@ _MIN_BLOCKS = 8
 _BLOCK_REDRAW_CAP = 32
 _warned_few_blocks: set[tuple[str, int]] = set()
 
+# One-sided 95% normal quantile. Bartlett's variance for a lag-1
+# autocorrelation is ``(1 - rho^2) / n``.
+_RHO_UPPER_Z = float(stats.norm.ppf(0.95))
+# On 40-versus-40 windows, a plug-in length of 9–15 still rejects a ρ = 0.9
+# null more than 10% of the time. When the upper bound is already at least
+# 0.8, a floor of 16 (five blocks on 80 rows) brings that rate to 14/150.
+# A 1σ shift at ρ = 0.8 is still accepted in 63/150 series. ``n/4`` clips it.
+_PERSISTENT_RHO = 0.8
+_PERSISTENT_BLOCK_FLOOR = 16
+
 DEFAULT_STATS = {choice: (0.0, 1.0) for choice in StatTest}
 
 STAT_COLUMN_NAMES = {
@@ -365,24 +375,58 @@ def _window_lag1(column: np.ndarray) -> float:
     return min(1.0, max(-1.0, corrected))
 
 
+def _lag1_standard_error(column: np.ndarray, rho: float) -> float:
+    """Bartlett standard error ``sqrt((1 - rho^2) / n)`` of one window.
+
+    A constant window has no sampling error. :func:`_window_lag1` returns 0
+    there, and the standard error is 0 so the upper bound does not invent
+    persistence. Fewer than two rows returns 0.
+    """
+    series = np.asarray(column, dtype=float).reshape(-1)
+    n = int(series.size)
+    if n < 2:
+        return 0.0
+    centered = series - float(series.mean())
+    if float(centered @ centered) == 0.0:
+        return 0.0
+    if not math.isfinite(rho):
+        return 0.0
+    return math.sqrt(max(0.0, 1.0 - rho * rho) / n)
+
+
 def _auto_block_length(pooled: np.ndarray, n_left: int) -> int:
     """``L = ceil((1 + rho) / (1 - rho))``, clipped to ``[1, n/4]``.
 
-    ``rho`` is the average lag-1 autocorrelation of the first column on the
-    left window ``[:n_left]`` and the right window ``[n_left:]``, each after
-    subtracting its own mean. A mean shift at the split therefore does not
-    count as persistence. ``L`` is the integrated autocorrelation time of an
-    AR(1). ``rho >= 1`` uses the upper clip.
+    ``rho`` is a one-sided 95% upper bound on the average lag-1 autocorrelation
+    of the first column on the left window ``[:n_left]`` and the right window
+    ``[n_left:]``, each after subtracting its own mean. A mean shift at the
+    split therefore does not count as persistence. The bound uses Bartlett's
+    standard error of the average of the two window estimates. ``L`` is the
+    integrated autocorrelation time of an AR(1) at that bound. When the bound
+    is at least 0.8, ``L`` is at least :data:`_PERSISTENT_BLOCK_FLOOR` so a
+    short window does not under-block. ``rho >= 1`` uses the upper clip.
     """
     n = int(pooled.shape[0])
     upper = max(1, n // 4)
     column = pooled[:, 0] if pooled.ndim == 2 and pooled.shape[1] else pooled
     column = np.asarray(column, dtype=float).reshape(-1)
     split = min(max(int(n_left), 0), column.size)
-    rho = 0.5 * (_window_lag1(column[:split]) + _window_lag1(column[split:]))
+    left = column[:split]
+    right = column[split:]
+    rho_left = _window_lag1(left)
+    rho_right = _window_lag1(right)
+    rho = 0.5 * (rho_left + rho_right)
+    se_left = _lag1_standard_error(left, rho_left)
+    se_right = _lag1_standard_error(right, rho_right)
+    se = 0.5 * math.sqrt(se_left * se_left + se_right * se_right)
+    if math.isfinite(se):
+        rho = min(1.0, rho + _RHO_UPPER_Z * se)
     if rho >= 1.0:
-        return upper
-    length = math.ceil((1.0 + rho) / (1.0 - rho))
+        length = upper
+    else:
+        length = math.ceil((1.0 + rho) / (1.0 - rho))
+    if rho >= _PERSISTENT_RHO:
+        length = max(length, _PERSISTENT_BLOCK_FLOOR)
     return int(min(upper, max(1, length)))
 
 
@@ -536,8 +580,10 @@ def _permutation_test(
     A replicate that puts exactly one original window on the left is drawn
     again, so an aligned offset cannot keep a mean shift intact.
     ``block_length="auto"`` sets ``L = ceil((1 + rho) / (1 - rho))``, clipped
-    to ``[1, n/4]``. ``rho`` is the average lag-1 autocorrelation of the first
-    column on each side of ``n_left``, after that side's mean is removed.
+    to ``[1, n/4]``. ``rho`` is a one-sided 95% upper bound on the average
+    lag-1 autocorrelation of the first column on each side of ``n_left``,
+    after that side's mean is removed. When that bound is at least 0.8,
+    ``L`` is at least 16.
     When that ``L`` leaves fewer than 8 blocks, a warning is logged once per
     ``test_name`` and ``L``.
     """
