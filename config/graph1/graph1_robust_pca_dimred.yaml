@@ -1,5 +1,6 @@
 # Graph 1 with robust PCA (GoDec-style low-rank + sparse) embedding.
 algo:
+  random_state: [42]
   dimred: [robust_pca]
   rank: [3]
   rpca_max_iter: [40]

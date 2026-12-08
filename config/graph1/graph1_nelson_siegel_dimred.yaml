@@ -1,5 +1,6 @@
 # Graph 1 with Nelson–Siegel level/slope/curvature factors (curve panels).
 algo:
+  random_state: [42]
   dimred: [nelson_siegel]
   # Per year. Column names are maturities in years. 0.0609 is the per-month Diebold–Li value.
   ns_lambda: [0.7308]

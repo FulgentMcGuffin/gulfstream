@@ -195,8 +195,8 @@ def _graph1_params(name: str) -> dict:
 def test_kmeans_regimes_three_keeps_three_breaks_and_default_core_does_too() -> None:
     """``regimes: [3]`` is a k-means state count, not a two-break cap.
 
-    ``default_core.yaml`` has no ``random_state``, so the RFF map follows the
-    global RNG. Seed 0 makes that call repeatable.
+    ``default_core.yaml`` sets ``random_state: [42]``, so the RFF map does not
+    follow the global RNG. Seed 0 still fixes any other unseeded draw.
     """
     df = _abc_return_frame()
     expected = [200, 400, 600]

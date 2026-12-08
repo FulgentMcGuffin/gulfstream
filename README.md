@@ -645,7 +645,7 @@ Until the search fix, the default `pelt` recursion with one requested break was 
 
 The ruptures cost runs on the mapped segment, not the reduced frame. An RBF `gamma_method` (`median`, `sk_scale`, …) is that heuristic on the segment passed to ruptures. When `feature_map_approx_method` is not `raw` and `ruptures_kernel_params` is omitted, the cost kernel is `linear` (ℓ2 on the feature map). An explicit `ruptures_kernel_params` entry is kept; the shipped Graph 1 configs set RBF and therefore still use an RBF cost, with γ taken from the mapped segment.
 
-RFF and Nyström take their sampler seed from the first `algo.random_state`. Mapping `i > 0` uses `SEEDS[i % len(SEEDS)] + random_state`, where `SEEDS` is `41, 42, 100, 200, 500`. An omitted or empty `random_state` leaves those maps unseeded.
+RFF and Nyström take their sampler seed from the first `algo.random_state`. Mapping `i > 0` uses `SEEDS[i % len(SEEDS)] + random_state`, where `SEEDS` is `41, 42, 100, 200, 500`. An omitted or empty `random_state` leaves those maps unseeded. Every shipped config under `config/graph1/` and `config/graph2/` sets `algo.random_state: [42]` (configs that already named a seed keep it). `AlgoConfig` still omits the seed, so a config that drops the key stays unseeded.
 
 `algo.num_mappings` (default `[1]`) draws that many RFF or Nyström maps. `find_and_test_bkpts` concatenates them column-wise for the ruptures search, so an ℓ2 cost is the sum of the per-mapping costs and the chosen split minimises the average. The bandwidth heuristic is computed on that concatenated slice. The two-sample test, including `mmd_ts` on `mapped_df_diffs[0]`, uses mapping 0 only. `raw` always emits one map. With `num_mappings: [1]` the search frame is that single map.
 

@@ -1,5 +1,6 @@
 # Graph 1 with functional PCA (smooth along feature/maturity axis, then PCA).
 algo:
+  random_state: [42]
   dimred: [fpca]
   rank_selection_method: [explained_variance]
   threshold: [0.9]

@@ -1,5 +1,6 @@
 # Graph 1 core path using OPTICS distances-to-centroids as dimred.
 algo:
+  random_state: [42]
   dimred: [optics]
   optics_min_samples: [10]
   optics_xi: [0.05]

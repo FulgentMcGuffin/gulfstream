@@ -1,5 +1,6 @@
 # Graph 1 core path using TFT attention embeddings as dimred (short smoke settings).
 algo:
+  random_state: [42]
   dimred: [tft]
   rank: [8]
   tft_encoder_length: [20]

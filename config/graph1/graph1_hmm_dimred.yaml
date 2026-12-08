@@ -1,5 +1,6 @@
 # Graph 1 core path using HMM soft-state probabilities as dimred.
 algo:
+  random_state: [42]
   dimred: [hmm]
   regimes: [3]
   hmm_emissions: [gaussian]

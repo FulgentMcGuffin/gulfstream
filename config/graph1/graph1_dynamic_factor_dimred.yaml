@@ -1,5 +1,6 @@
 # Graph 1 with dynamic-factor embedding (statsmodels DynamicFactor; PCA fallback).
 algo:
+  random_state: [42]
   dimred: [dynamic_factor]
   rank: [2]
   factor_order: [1]

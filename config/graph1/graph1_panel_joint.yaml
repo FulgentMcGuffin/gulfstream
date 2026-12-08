@@ -1,6 +1,7 @@
 # Joint breakpoints across panel groups (product roadmap).
 # On faker SOURCE_TENOR columns uses groupby=source; on synthetic splits features.
 algo:
+  random_state: [42]
   dimred: [pca]
   rank_selection_method: [explained_variance]
   threshold: [0.9]

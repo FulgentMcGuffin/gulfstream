@@ -1,5 +1,6 @@
 # Graph 1 with Diebold–Li (time-varying λ Nelson–Siegel) dimred.
 algo:
+  random_state: [42]
   dimred: [diebold_li]
   dl_include_lambda: [false]
   recursive_method: [full]

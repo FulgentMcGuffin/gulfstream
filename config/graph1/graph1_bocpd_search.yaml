@@ -1,5 +1,6 @@
 # Graph 1 with Bayesian Online Changepoint Detection candidate search.
 algo:
+  random_state: [42]
   dimred: [pca]
   rank_selection_method: [explained_variance]
   threshold: [0.9]
