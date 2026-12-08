@@ -2,16 +2,32 @@
 
 from __future__ import annotations
 
+import logging
 import math
+from datetime import datetime, timedelta
 
 import numpy as np
+import polars as pl
+import pytest
 
+from gulfstream.detection import stat_tests
 from gulfstream.detection.stat_tests import (
     _auto_block_length,
     _circular_block_permute,
     _lag1_autocorr,
     _permutation_test,
 )
+from gulfstream.detection.stat_tests import test_breakpoint as run_breakpoint_test
+
+
+@pytest.fixture(autouse=True)
+def _clear_few_block_warnings() -> None:
+    stat_tests._warned_few_blocks.clear()
+
+
+def _zero_statistic(left: np.ndarray, right: np.ndarray, gamma: float | None) -> float:
+    del left, right, gamma
+    return 0.0
 
 
 def test_auto_block_length_uses_lag1_and_clips() -> None:
@@ -119,3 +135,139 @@ def test_iid_scheme_matches_the_historical_row_shuffle() -> None:
     expected_p = (count + 1) / 21
     assert got[0] == stat
     assert got[1] == expected_p
+
+
+def test_few_blocks_warns_once_per_test_and_length(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    left = np.zeros((10, 1))
+    right = np.ones((10, 1))
+    with caplog.at_level(logging.WARNING, logger="gulfstream.detection.stat_tests"):
+        _permutation_test(
+            left,
+            right,
+            _zero_statistic,
+            gamma=None,
+            n_permutations=1,
+            significance_level=0.05,
+            scheme="block",
+            block_length=10,
+            test_name="mmd_no_ts",
+        )
+        _permutation_test(
+            left,
+            right,
+            _zero_statistic,
+            gamma=None,
+            n_permutations=1,
+            significance_level=0.05,
+            scheme="block",
+            block_length=10,
+            test_name="mmd_no_ts",
+        )
+        _permutation_test(
+            left,
+            right,
+            _zero_statistic,
+            gamma=None,
+            n_permutations=1,
+            significance_level=0.05,
+            scheme="block",
+            block_length=10,
+            test_name="energy_distance",
+        )
+        _permutation_test(
+            left,
+            right,
+            _zero_statistic,
+            gamma=None,
+            n_permutations=1,
+            significance_level=0.05,
+            scheme="block",
+            block_length=5,
+            test_name="mmd_no_ts",
+        )
+    assert len(caplog.records) == 3
+    assert "mmd_no_ts" in caplog.records[0].message
+    assert "L=10" in caplog.records[0].message
+    assert "Power is limited" in caplog.records[0].message
+    assert "test.window" in caplog.records[0].message
+    assert "energy_distance" in caplog.records[1].message
+    assert "L=5" in caplog.records[2].message
+
+
+def test_eight_blocks_and_iid_do_not_warn(caplog: pytest.LogCaptureFixture) -> None:
+    left = np.zeros((8, 1))
+    right = np.ones((8, 1))
+    with caplog.at_level(logging.WARNING, logger="gulfstream.detection.stat_tests"):
+        _permutation_test(
+            left,
+            right,
+            _zero_statistic,
+            gamma=None,
+            n_permutations=1,
+            significance_level=0.05,
+            scheme="block",
+            block_length=2,
+            test_name="mmd_no_ts",
+        )
+        _permutation_test(
+            left,
+            right,
+            _zero_statistic,
+            gamma=None,
+            n_permutations=1,
+            significance_level=0.05,
+            scheme="iid",
+            block_length=10,
+            test_name="mmd_no_ts",
+        )
+    assert caplog.records == []
+
+
+def test_breakpoint_names_the_test_in_the_few_blocks_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    n = 24
+    start = datetime(2020, 1, 1)
+    frame = pl.DataFrame(
+        {
+            "date": [start + timedelta(days=i) for i in range(n)],
+            "f0": np.arange(n, dtype=float),
+        }
+    )
+    params = {
+        "choice": "mmd_no_ts",
+        "window": {"window": 10},
+        "significance_level": 0.99,
+        "n_permutations": 1,
+        "permutation": {"scheme": "block", "block_length": 10},
+    }
+    with caplog.at_level(logging.WARNING, logger="gulfstream.detection.stat_tests"):
+        run_breakpoint_test(frame, 12, params)
+    few = [record for record in caplog.records if "Power is limited" in record.message]
+    assert len(few) == 1
+    assert "mmd_no_ts" in few[0].message
+    assert "test.window" in few[0].message
+
+
+def test_hotelling_ignores_a_short_block_length(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    n = 24
+    start = datetime(2020, 1, 1)
+    frame = pl.DataFrame(
+        {
+            "date": [start + timedelta(days=i) for i in range(n)],
+            "f0": np.arange(n, dtype=float),
+        }
+    )
+    params = {
+        "choice": "hotelling_t2",
+        "window": {"window": 10},
+        "significance_level": 0.05,
+        "permutation": {"scheme": "block", "block_length": 10},
+    }
+    with caplog.at_level(logging.WARNING, logger="gulfstream.detection.stat_tests"):
+        run_breakpoint_test(frame, 12, params)
+    assert caplog.records == []

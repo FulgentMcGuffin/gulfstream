@@ -51,6 +51,11 @@ PERMUTATION_TESTS = frozenset(
 # resolver once per breakpoint.
 _warned_permutation_floors: set[tuple[str, int, float]] = set()
 
+# One warning per (test, block length). Fewer than this many blocks in the
+# pooled sample leaves the block null with little power.
+_MIN_BLOCKS = 8
+_warned_few_blocks: set[tuple[str, int]] = set()
+
 DEFAULT_STATS = {choice: (0.0, 1.0) for choice in StatTest}
 
 STAT_COLUMN_NAMES = {
@@ -417,6 +422,40 @@ def _normalise_scheme(scheme: str | PermutationScheme) -> PermutationScheme:
     raise ValueError(f"Unknown permutation scheme {scheme!r}")
 
 
+def _pooled_block_count(n: int, length: int) -> int:
+    """How many blocks :func:`_circular_block_permute` cuts from ``n`` rows.
+
+    A remainder shorter than ``length`` is its own block, so the count is
+    ``ceil(n / L)``.
+    """
+    if n <= 0:
+        return 0
+    step = max(1, min(int(length), n))
+    return (n + step - 1) // step
+
+
+def _warn_few_blocks(test_name: str, n: int, length: int) -> None:
+    """Warn once per test and length when the pooled sample has fewer than 8 blocks.
+
+    The i.i.d. scheme never calls this. The length is not changed.
+    """
+    blocks = _pooled_block_count(n, length)
+    if blocks >= _MIN_BLOCKS:
+        return
+    key = (str(test_name), int(length))
+    if key in _warned_few_blocks:
+        return
+    _warned_few_blocks.add(key)
+    logger.warning(
+        "Block permutation for %s uses L=%s on %s rows (%s blocks). "
+        "Power is limited when fewer than 8 blocks remain; raise test.window.",
+        test_name,
+        int(length),
+        int(n),
+        blocks,
+    )
+
+
 def _circular_block_permute(
     pooled: np.ndarray,
     length: int,
@@ -452,6 +491,7 @@ def _permutation_test(
     significance_level: float,
     scheme: str | PermutationScheme = PermutationScheme.IID,
     block_length: int | str = "auto",
+    test_name: str = "permutation",
 ) -> tuple[float, float, bool]:
     """Shared permutation harness: (statistic, p_value, accept).
 
@@ -462,6 +502,8 @@ def _permutation_test(
     ``block_length="auto"`` sets ``L = ceil((1 + rho) / (1 - rho))``, clipped
     to ``[1, n/4]``. ``rho`` is the average lag-1 autocorrelation of the first
     column on each side of ``n_left``, after that side's mean is removed.
+    When that ``L`` leaves fewer than 8 blocks, a warning is logged once per
+    ``test_name`` and ``L``.
     """
     stat = statistic(x, y, gamma)
     pooled = np.vstack([x, y])
@@ -473,6 +515,7 @@ def _permutation_test(
         # Each replicate cuts the original temporal order, not the previous draw.
         source = pooled.copy()
         length = _resolve_block_length(source, block_length, n_x)
+        _warn_few_blocks(test_name, int(source.shape[0]), length)
     else:
         source = pooled
         length = 1
@@ -500,12 +543,20 @@ def run_mmd_test(
     linear: bool = False,
     scheme: str | PermutationScheme = PermutationScheme.IID,
     block_length: int | str = "auto",
+    test_name: str | None = None,
 ) -> tuple[float, float, bool]:
     """Return (statistic, p_value, accept_breakpoint).
 
     Accept means distributions differ enough to treat the candidate as a breakpoint.
     ``scheme`` and ``block_length`` select the permutation null (default: i.i.d. rows).
     """
+    if test_name is None:
+        if linear:
+            test_name = str(StatTest.MMD_LINEAR)
+        elif unbiased:
+            test_name = str(StatTest.MMD_UNBIASED)
+        else:
+            test_name = str(StatTest.MMD_NO_TS)
     x, y = _as_2d(left), _as_2d(right)
     if gamma is None:
         gamma = _median_gamma(x, y)
@@ -524,6 +575,7 @@ def run_mmd_test(
         significance_level=significance_level,
         scheme=scheme,
         block_length=block_length,
+        test_name=test_name,
     )
 
 
@@ -535,6 +587,7 @@ def run_energy_distance_test(
     significance_level: float = 0.05,
     scheme: str | PermutationScheme = PermutationScheme.IID,
     block_length: int | str = "auto",
+    test_name: str | None = None,
 ) -> tuple[float, float, bool]:
     """Energy-distance two-sample test with a permutation p-value."""
     x, y = _as_2d(left), _as_2d(right)
@@ -547,6 +600,7 @@ def run_energy_distance_test(
         significance_level=significance_level,
         scheme=scheme,
         block_length=block_length,
+        test_name=test_name or str(StatTest.ENERGY_DISTANCE),
     )
 
 
@@ -582,6 +636,7 @@ def run_multivariate_cusum_test(
     significance_level: float = 0.05,
     scheme: str | PermutationScheme = PermutationScheme.IID,
     block_length: int | str = "auto",
+    test_name: str | None = None,
 ) -> tuple[float, float, bool]:
     """Multivariate CUSUM max-magnitude test with a permutation p-value."""
     x, y = _maybe_pca_reduce(_as_2d(left), _as_2d(right))
@@ -594,6 +649,7 @@ def run_multivariate_cusum_test(
         significance_level=significance_level,
         scheme=scheme,
         block_length=block_length,
+        test_name=test_name or str(StatTest.MULTIVARIATE_CUSUM),
     )
 
 
@@ -778,6 +834,7 @@ def test_breakpoint(
             significance_level=sig,
             scheme=perm["scheme"],
             block_length=perm["block_length"],
+            test_name=str(choice),
         )
     if choice == StatTest.MMD_UNBIASED:
         return run_mmd_test(
@@ -788,6 +845,7 @@ def test_breakpoint(
             unbiased=True,
             scheme=perm["scheme"],
             block_length=perm["block_length"],
+            test_name=str(choice),
         )
     if choice == StatTest.MMD_LINEAR:
         return run_mmd_test(
@@ -798,6 +856,7 @@ def test_breakpoint(
             linear=True,
             scheme=perm["scheme"],
             block_length=perm["block_length"],
+            test_name=str(choice),
         )
     if choice == StatTest.ENERGY_DISTANCE:
         return run_energy_distance_test(
@@ -807,6 +866,7 @@ def test_breakpoint(
             significance_level=sig,
             scheme=perm["scheme"],
             block_length=perm["block_length"],
+            test_name=str(choice),
         )
     if choice == StatTest.HOTELLING_T2:
         return run_hotelling_t2_test(left, right, significance_level=sig)
@@ -818,6 +878,7 @@ def test_breakpoint(
             significance_level=sig,
             scheme=perm["scheme"],
             block_length=perm["block_length"],
+            test_name=str(choice),
         )
     if choice == StatTest.KS_PCA:
         return run_ks_pca_test(left, right, significance_level=sig)

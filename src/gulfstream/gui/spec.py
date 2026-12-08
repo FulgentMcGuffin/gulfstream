@@ -787,7 +787,8 @@ _TEST: list[FieldSpec] = [
         depends_value="block",
         help="Length of each block when the scheme is block. Type auto to set it from "
         "the average lag-1 autocorrelation of the two windows, each after its own "
-        "mean is removed, or a positive integer.",
+        "mean is removed, or a positive integer. A length that leaves fewer than "
+        "8 blocks logs a warning to raise the test window.",
     ),
 ]
 
