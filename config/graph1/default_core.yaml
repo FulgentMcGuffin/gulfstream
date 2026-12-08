@@ -1,4 +1,5 @@
 algo:
+  random_state: [42]
   dimred: [pca]
   rank_selection_method: [explained_variance]
   threshold: [0.9]
@@ -17,7 +18,7 @@ algo:
       gamma_method: median
   post_processing_method: [majority_voting]
   min_regime_length: [20]
-  include_last_regime: [true]
+  include_last_regime: [false]
 
 test:
   choice: [mmd_no_ts]

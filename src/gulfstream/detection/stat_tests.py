@@ -51,6 +51,22 @@ PERMUTATION_TESTS = frozenset(
 # resolver once per breakpoint.
 _warned_permutation_floors: set[tuple[str, int, float]] = set()
 
+# One warning per (test, block length). Fewer than this many blocks in the
+# pooled sample leaves the block null with little power.
+_MIN_BLOCKS = 8
+_BLOCK_REDRAW_CAP = 32
+_warned_few_blocks: set[tuple[str, int]] = set()
+
+# One-sided 95% normal quantile. Bartlett's variance for a lag-1
+# autocorrelation is ``(1 - rho^2) / n``.
+_RHO_UPPER_Z = float(stats.norm.ppf(0.95))
+# On 40-versus-40 windows, a plug-in length of 9–15 still rejects a ρ = 0.9
+# null more than 10% of the time. When the upper bound is already at least
+# 0.8, a floor of 16 (five blocks on 80 rows) brings that rate to 14/150.
+# A 1σ shift at ρ = 0.8 is still accepted in 63/150 series. ``n/4`` clips it.
+_PERSISTENT_RHO = 0.8
+_PERSISTENT_BLOCK_FLOOR = 16
+
 DEFAULT_STATS = {choice: (0.0, 1.0) for choice in StatTest}
 
 STAT_COLUMN_NAMES = {
@@ -337,31 +353,92 @@ def _lag1_autocorr(column: np.ndarray) -> float:
     return min(1.0, max(-1.0, rho))
 
 
-def _auto_block_length(pooled: np.ndarray) -> int:
+def _window_lag1(column: np.ndarray) -> float:
+    """Lag-1 autocorrelation of one window after subtracting its own mean.
+
+    A constant level does not enter ``rho``. The Pearson estimate on a short
+    window is biased down by about ``(1 + 3 rho) / n`` for an AR(1) (Kendall
+    1954); that correction is added so two half-samples are not shorter blocks
+    than the same series estimated in one piece. Fewer than two rows returns 0.
+    """
+    series = np.asarray(column, dtype=float).reshape(-1)
+    n = int(series.size)
+    if n < 2:
+        return 0.0
+    centered = series - float(series.mean())
+    if float(centered @ centered) == 0.0:
+        return 0.0
+    rho = _lag1_autocorr(centered)
+    corrected = rho + (1.0 + 3.0 * rho) / n
+    if not math.isfinite(corrected):
+        return 0.0
+    return min(1.0, max(-1.0, corrected))
+
+
+def _lag1_standard_error(column: np.ndarray, rho: float) -> float:
+    """Bartlett standard error ``sqrt((1 - rho^2) / n)`` of one window.
+
+    A constant window has no sampling error. :func:`_window_lag1` returns 0
+    there, and the standard error is 0 so the upper bound does not invent
+    persistence. Fewer than two rows returns 0.
+    """
+    series = np.asarray(column, dtype=float).reshape(-1)
+    n = int(series.size)
+    if n < 2:
+        return 0.0
+    centered = series - float(series.mean())
+    if float(centered @ centered) == 0.0:
+        return 0.0
+    if not math.isfinite(rho):
+        return 0.0
+    return math.sqrt(max(0.0, 1.0 - rho * rho) / n)
+
+
+def _auto_block_length(pooled: np.ndarray, n_left: int) -> int:
     """``L = ceil((1 + rho) / (1 - rho))``, clipped to ``[1, n/4]``.
 
-    ``rho`` is the lag-1 autocorrelation of the first pooled column. ``L`` is the
-    integrated autocorrelation time of an AR(1): long enough that a block
-    permutation null is not too narrow on persistent series. ``rho >= 1`` uses
-    the upper clip.
+    ``rho`` is a one-sided 95% upper bound on the average lag-1 autocorrelation
+    of the first column on the left window ``[:n_left]`` and the right window
+    ``[n_left:]``, each after subtracting its own mean. A mean shift at the
+    split therefore does not count as persistence. The bound uses Bartlett's
+    standard error of the average of the two window estimates. ``L`` is the
+    integrated autocorrelation time of an AR(1) at that bound. When the bound
+    is at least 0.8, ``L`` is at least :data:`_PERSISTENT_BLOCK_FLOOR` so a
+    short window does not under-block. ``rho >= 1`` uses the upper clip.
     """
     n = int(pooled.shape[0])
     upper = max(1, n // 4)
     column = pooled[:, 0] if pooled.ndim == 2 and pooled.shape[1] else pooled
-    rho = _lag1_autocorr(column)
+    column = np.asarray(column, dtype=float).reshape(-1)
+    split = min(max(int(n_left), 0), column.size)
+    left = column[:split]
+    right = column[split:]
+    rho_left = _window_lag1(left)
+    rho_right = _window_lag1(right)
+    rho = 0.5 * (rho_left + rho_right)
+    se_left = _lag1_standard_error(left, rho_left)
+    se_right = _lag1_standard_error(right, rho_right)
+    se = 0.5 * math.sqrt(se_left * se_left + se_right * se_right)
+    if math.isfinite(se):
+        rho = min(1.0, rho + _RHO_UPPER_Z * se)
     if rho >= 1.0:
-        return upper
-    length = math.ceil((1.0 + rho) / (1.0 - rho))
+        length = upper
+    else:
+        length = math.ceil((1.0 + rho) / (1.0 - rho))
+    if rho >= _PERSISTENT_RHO:
+        length = max(length, _PERSISTENT_BLOCK_FLOOR)
     return int(min(upper, max(1, length)))
 
 
-def _resolve_block_length(pooled: np.ndarray, block_length: int | str) -> int:
+def _resolve_block_length(
+    pooled: np.ndarray, block_length: int | str, n_left: int
+) -> int:
     """Return a block length in ``[1, n]``. ``"auto"`` uses :func:`_auto_block_length`."""
     n = int(pooled.shape[0])
     if isinstance(block_length, str):
         text = block_length.strip().lower()
         if text in {"", "auto"}:
-            return _auto_block_length(pooled)
+            return _auto_block_length(pooled, n_left)
         if text.isdigit():
             block_length = int(text)
         else:
@@ -390,25 +467,96 @@ def _normalise_scheme(scheme: str | PermutationScheme) -> PermutationScheme:
     raise ValueError(f"Unknown permutation scheme {scheme!r}")
 
 
+def _pooled_block_count(n: int, length: int) -> int:
+    """How many blocks :func:`_circular_block_permute` cuts from ``n`` rows.
+
+    A remainder shorter than ``length`` is its own block, so the count is
+    ``ceil(n / L)``.
+    """
+    if n <= 0:
+        return 0
+    step = max(1, min(int(length), n))
+    return (n + step - 1) // step
+
+
+def _warn_few_blocks(test_name: str, n: int, length: int) -> None:
+    """Warn once per test and length when the pooled sample has fewer than 8 blocks.
+
+    The i.i.d. scheme never calls this. The length is not changed.
+    """
+    blocks = _pooled_block_count(n, length)
+    if blocks >= _MIN_BLOCKS:
+        return
+    key = (str(test_name), int(length))
+    if key in _warned_few_blocks:
+        return
+    _warned_few_blocks.add(key)
+    logger.warning(
+        "Block permutation for %s uses L=%s on %s rows (%s blocks). "
+        "Power is limited when fewer than 8 blocks remain; raise test.window.",
+        test_name,
+        int(length),
+        int(n),
+        blocks,
+    )
+
+
+def _block_index_order(n: int, length: int, rng: np.random.Generator) -> np.ndarray:
+    """Row order after one circular block shuffle of ``n`` positions.
+
+    ``r`` is drawn in ``[0, length)``. The identity ``0 .. n-1`` is rotated by
+    ``r`` and cut into contiguous blocks. A short tail is its own block.
+    """
+    offset = int(rng.integers(0, length))
+    rotated = np.roll(np.arange(n), offset)
+    blocks = [rotated[start : start + length] for start in range(0, n, length)]
+    order = rng.permutation(len(blocks))
+    return np.concatenate([blocks[int(i)] for i in order])
+
+
+def _rebuilt_split(order: np.ndarray, n_left: int) -> bool:
+    """True when the left side is exactly one of the two original windows."""
+    left = np.sort(order[:n_left])
+    if left.size != n_left:
+        return False
+    if np.array_equal(left, np.arange(n_left)):
+        return True
+    return np.array_equal(left, np.arange(n_left, order.size))
+
+
 def _circular_block_permute(
     pooled: np.ndarray,
     length: int,
     rng: np.random.Generator,
+    n_left: int | None = None,
 ) -> np.ndarray:
-    """Shuffle consecutive blocks of ``pooled`` and stack them.
+    """Shuffle consecutive blocks of a random rotation of ``pooled``.
 
-    Blocks start at index 0 and do not overlap. When ``length`` does not divide
-    ``n``, the tail (``n % length`` rows) is its own block, so every row is used
-    once. Row order inside a block is unchanged. The result is split by the
-    caller at ``n_left``.
+    ``r`` is drawn in ``[0, length)`` from ``rng`` and the rows are rotated by
+    ``r`` (``np.roll``) before the cut, so block edges do not stay aligned with
+    the caller's split. Blocks do not overlap. When ``length`` does not divide
+    ``n``, the tail (``n % length`` rows) is its own block, so every row is
+    used once. Row order inside a block is unchanged.
+
+    When ``n_left`` is set, a draw whose left-hand rows are exactly the
+    original left window, or exactly the original right window, is discarded
+    and drawn again. That arrangement is the aligned-offset atom: the mean
+    shift is still intact, the statistic ties the observation, and power
+    collapses once several replicates land on it. At most ``_BLOCK_REDRAW_CAP``
+    redraws are tried.
     """
     n = int(pooled.shape[0])
     if n == 0:
         return pooled.copy()
     length = max(1, min(int(length), n))
-    blocks = [pooled[start : start + length] for start in range(0, n, length)]
-    order = rng.permutation(len(blocks))
-    return np.vstack([blocks[int(i)] for i in order])
+    order = _block_index_order(n, length, rng)
+    if n_left is not None and 0 < int(n_left) < n:
+        split = int(n_left)
+        for _ in range(_BLOCK_REDRAW_CAP):
+            if not _rebuilt_split(order, split):
+                break
+            order = _block_index_order(n, length, rng)
+    return pooled[order]
 
 
 def _permutation_test(
@@ -421,15 +569,23 @@ def _permutation_test(
     significance_level: float,
     scheme: str | PermutationScheme = PermutationScheme.IID,
     block_length: int | str = "auto",
+    test_name: str = "permutation",
 ) -> tuple[float, float, bool]:
     """Shared permutation harness: (statistic, p_value, accept).
 
     ``scheme="iid"`` (the default) shuffles pooled rows independently, matching
-    the historical null. ``scheme="block"`` cuts ``[left; right]`` into
-    consecutive blocks of length ``L`` and shuffles those blocks before
-    splitting at ``n_left``. ``block_length="auto"`` sets
-    ``L = ceil((1 + rho) / (1 - rho))`` from the lag-1 autocorrelation of the
-    first pooled column, clipped to ``[1, n/4]``.
+    the historical null. ``scheme="block"`` rotates ``[left; right]`` by a
+    fresh offset in ``[0, L)``, cuts that rotation into consecutive blocks of
+    length ``L``, and shuffles those blocks before splitting at ``n_left``.
+    A replicate that puts exactly one original window on the left is drawn
+    again, so an aligned offset cannot keep a mean shift intact.
+    ``block_length="auto"`` sets ``L = ceil((1 + rho) / (1 - rho))``, clipped
+    to ``[1, n/4]``. ``rho`` is a one-sided 95% upper bound on the average
+    lag-1 autocorrelation of the first column on each side of ``n_left``,
+    after that side's mean is removed. When that bound is at least 0.8,
+    ``L`` is at least 16.
+    When that ``L`` leaves fewer than 8 blocks, a warning is logged once per
+    ``test_name`` and ``L``.
     """
     stat = statistic(x, y, gamma)
     pooled = np.vstack([x, y])
@@ -440,13 +596,14 @@ def _permutation_test(
     if block_mode:
         # Each replicate cuts the original temporal order, not the previous draw.
         source = pooled.copy()
-        length = _resolve_block_length(source, block_length)
+        length = _resolve_block_length(source, block_length, n_x)
+        _warn_few_blocks(test_name, int(source.shape[0]), length)
     else:
         source = pooled
         length = 1
     for _ in range(n_permutations):
         if block_mode:
-            sample = _circular_block_permute(source, length, rng)
+            sample = _circular_block_permute(source, length, rng, n_x)
         else:
             rng.shuffle(source)
             sample = source
@@ -468,12 +625,20 @@ def run_mmd_test(
     linear: bool = False,
     scheme: str | PermutationScheme = PermutationScheme.IID,
     block_length: int | str = "auto",
+    test_name: str | None = None,
 ) -> tuple[float, float, bool]:
     """Return (statistic, p_value, accept_breakpoint).
 
     Accept means distributions differ enough to treat the candidate as a breakpoint.
     ``scheme`` and ``block_length`` select the permutation null (default: i.i.d. rows).
     """
+    if test_name is None:
+        if linear:
+            test_name = str(StatTest.MMD_LINEAR)
+        elif unbiased:
+            test_name = str(StatTest.MMD_UNBIASED)
+        else:
+            test_name = str(StatTest.MMD_NO_TS)
     x, y = _as_2d(left), _as_2d(right)
     if gamma is None:
         gamma = _median_gamma(x, y)
@@ -492,6 +657,7 @@ def run_mmd_test(
         significance_level=significance_level,
         scheme=scheme,
         block_length=block_length,
+        test_name=test_name,
     )
 
 
@@ -503,6 +669,7 @@ def run_energy_distance_test(
     significance_level: float = 0.05,
     scheme: str | PermutationScheme = PermutationScheme.IID,
     block_length: int | str = "auto",
+    test_name: str | None = None,
 ) -> tuple[float, float, bool]:
     """Energy-distance two-sample test with a permutation p-value."""
     x, y = _as_2d(left), _as_2d(right)
@@ -515,6 +682,7 @@ def run_energy_distance_test(
         significance_level=significance_level,
         scheme=scheme,
         block_length=block_length,
+        test_name=test_name or str(StatTest.ENERGY_DISTANCE),
     )
 
 
@@ -550,6 +718,7 @@ def run_multivariate_cusum_test(
     significance_level: float = 0.05,
     scheme: str | PermutationScheme = PermutationScheme.IID,
     block_length: int | str = "auto",
+    test_name: str | None = None,
 ) -> tuple[float, float, bool]:
     """Multivariate CUSUM max-magnitude test with a permutation p-value."""
     x, y = _maybe_pca_reduce(_as_2d(left), _as_2d(right))
@@ -562,6 +731,7 @@ def run_multivariate_cusum_test(
         significance_level=significance_level,
         scheme=scheme,
         block_length=block_length,
+        test_name=test_name or str(StatTest.MULTIVARIATE_CUSUM),
     )
 
 
@@ -746,6 +916,7 @@ def test_breakpoint(
             significance_level=sig,
             scheme=perm["scheme"],
             block_length=perm["block_length"],
+            test_name=str(choice),
         )
     if choice == StatTest.MMD_UNBIASED:
         return run_mmd_test(
@@ -756,6 +927,7 @@ def test_breakpoint(
             unbiased=True,
             scheme=perm["scheme"],
             block_length=perm["block_length"],
+            test_name=str(choice),
         )
     if choice == StatTest.MMD_LINEAR:
         return run_mmd_test(
@@ -766,6 +938,7 @@ def test_breakpoint(
             linear=True,
             scheme=perm["scheme"],
             block_length=perm["block_length"],
+            test_name=str(choice),
         )
     if choice == StatTest.ENERGY_DISTANCE:
         return run_energy_distance_test(
@@ -775,6 +948,7 @@ def test_breakpoint(
             significance_level=sig,
             scheme=perm["scheme"],
             block_length=perm["block_length"],
+            test_name=str(choice),
         )
     if choice == StatTest.HOTELLING_T2:
         return run_hotelling_t2_test(left, right, significance_level=sig)
@@ -786,6 +960,7 @@ def test_breakpoint(
             significance_level=sig,
             scheme=perm["scheme"],
             block_length=perm["block_length"],
+            test_name=str(choice),
         )
     if choice == StatTest.KS_PCA:
         return run_ks_pca_test(left, right, significance_level=sig)

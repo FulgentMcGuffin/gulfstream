@@ -86,6 +86,9 @@ The CLI separates *what* you analyze from *how* you analyze it. A **source YAML*
 # Core path (deferred stages off), synthetic jump data
 uv run python -m gulfstream.cli --config config/graph1/default_core.yaml --source-config config/sources/synthetic.yaml
 
+# Persistent series such as yield levels: block null, BH, window 80
+uv run python -m gulfstream.cli --config config/graph1/graph1_calibrated.yaml --source-config config/sources/synthetic.yaml
+
 # Full Graph 1 with different sources
 uv run python -m gulfstream.cli --mode graph1 --config config/graph1/full_graph1.yaml --source-config config/sources/synthetic.yaml
 uv run python -m gulfstream.cli --config config/graph1/full_graph1.yaml --source-config config/sources/parquet.yaml
@@ -383,7 +386,7 @@ Graph 1 is the global search. Graph 2 is local refinement: it repeatedly calls t
 ```text
 gulfstream/
 ├── config/
-│   ├── graph1/             # default_core, full_graph1, classical_*, streaming/panel/export, …
+│   ├── graph1/             # default_core, graph1_calibrated, full_graph1, classical_*, streaming/panel/export, …
 │   ├── graph2/             # full_graph2, graph2_score_*, interactive
 │   ├── features/           # panelyzer expression YAMLs (e.g. ycs_panelyzer_subset)
 │   └── sources/            # synthetic, duckdb, parquet, csv, notebook_*, …
@@ -529,7 +532,7 @@ Prefer `import gulfstream` over pipeline internals (`run_graph1`, Hamilton nodes
 | **covering / F1 / ARI**                        | Breakpoint-set metrics: interval covering, precision/recall/F1, adjusted Rand index                          |
 | **regimes_df**                                 | Start/End/Regime(+ hierarchy) table used to seed Graph 2                                                     |
 | **regime-aware z-score**                       | Mahalanobis z-vector whitened by per-regime (not global) covariance (`zscore.enabled`)                       |
-| **bkpt_selection**                             | Opt-in elbow/LASSO learning of `algo.regimes` from the data, before detection runs                           |
+| **bkpt_selection**                             | Opt-in elbow/LASSO learning of `algo.regimes` and `algo.max_breaks` from the data, before detection runs     |
 | **forecast**                                   | Opt-in post-regime forecasting stage (`forecast.enabled`): XGBoost or TCN                                    |
 
 
@@ -580,13 +583,13 @@ Hard-label path (`detection_backend: classical`). Each emits labels → breakpoi
 | Change-in-covariance   | `change_in_covariance`     | Rolling corr/cov path → loading/cov breaks          |
 
 
-`algo.hmm_n_init` (default 1) is the number of Gaussian HMM fits for the `hmm` detector and for `dimred: hmm`. Start `i` is seeded with `algo.random_state + i` and the fit with the highest `score()` is kept. An omitted `random_state` with `hmm_n_init` 1 stays unseeded, which is today's single fit. An omitted seed with more than one restart uses seeds `0, 1, …`.
+`algo.hmm_n_init` (default 1) is the number of Gaussian HMM fits for the `hmm` detector and for `dimred: hmm`. Start `i` is seeded with `algo.random_state + i` and the fit with the highest `score()` is kept. An omitted `random_state` with `hmm_n_init` 1 stays unseeded, which is today's single fit. An omitted seed with more than one restart uses seeds `0, 1, …`. `config/graph1/classical_hmm.yaml` sets `hmm_n_init: [5]` and `random_state: [42]`. On the manual Figure 11.1 series (seed 41, means A `[0, 0]`, B `[1.3, 0.6]`, C `[-0.4, 1.4]`, σ 0.8) that fit returns three breaks.
 
 `algo.hdp_fix_transitions` (default false) applies to `sticky_hdp_hmm`. When false, EM updates the transition matrix (`params="stmc"`). When true, that matrix stays at the sticky prior drawn for the fit (`params="smc"`, the `t` update omitted). Start probabilities, means, and covariances are still updated.
 
 `algo.ms_var_method` (default `hamilton`) applies to `ms_var`. `hamilton` fits a Markov-switching VAR(1) on the leading principal components, `y_t | y_{t-1}, s_t ~ N(c_s + A_s y_{t-1}, Σ_s)`, by EM with a Hamilton filter and a Kim smoother. `stacked_hmm` keeps the previous diagonal Gaussian HMM on stacked lags. `ms_var_lags` applies only to `stacked_hmm`; the Hamilton fit is always lag 1.
 
-`algo.vol_labeling` (default `quantile`) applies to `garch` and `stochastic_vol`. `quantile` cuts `log σ̂_t` at equal-count thresholds. `hmm` fits a K-state Gaussian HMM on that series (K is `regimes`, at least 2 for stochastic volatility) and uses the Viterbi path before dwell smoothing.
+`algo.vol_labeling` (default `quantile`) applies to `garch` and `stochastic_vol`. `quantile` cuts `log σ̂_t` at equal-count thresholds. `hmm` fits a K-state Gaussian HMM on that series (K is `regimes`, at least 2 for stochastic volatility) and uses the Viterbi path before dwell smoothing. `config/graph1/classical_garch.yaml` and `classical_stochastic_vol.yaml` set `vol_labeling: [hmm]`.
 
 ```yaml
 # examples
@@ -645,13 +648,13 @@ Until the search fix, the default `pelt` recursion with one requested break was 
 
 The ruptures cost runs on the mapped segment, not the reduced frame. An RBF `gamma_method` (`median`, `sk_scale`, …) is that heuristic on the segment passed to ruptures. When `feature_map_approx_method` is not `raw` and `ruptures_kernel_params` is omitted, the cost kernel is `linear` (ℓ2 on the feature map). An explicit `ruptures_kernel_params` entry is kept; the shipped Graph 1 configs set RBF and therefore still use an RBF cost, with γ taken from the mapped segment.
 
-RFF and Nyström take their sampler seed from the first `algo.random_state`. Mapping `i > 0` uses `SEEDS[i % len(SEEDS)] + random_state`, where `SEEDS` is `41, 42, 100, 200, 500`. An omitted or empty `random_state` leaves those maps unseeded.
+RFF and Nyström take their sampler seed from the first `algo.random_state`. Mapping `i > 0` uses `SEEDS[i % len(SEEDS)] + random_state`, where `SEEDS` is `41, 42, 100, 200, 500`. An omitted or empty `random_state` leaves those maps unseeded. Every shipped config under `config/graph1/` and `config/graph2/` sets `algo.random_state: [42]` (configs that already named a seed keep it). `AlgoConfig` still omits the seed, so a config that drops the key stays unseeded.
 
 `algo.num_mappings` (default `[1]`) draws that many RFF or Nyström maps. `find_and_test_bkpts` concatenates them column-wise for the ruptures search, so an ℓ2 cost is the sum of the per-mapping costs and the chosen split minimises the average. The bandwidth heuristic is computed on that concatenated slice. The two-sample test, including `mmd_ts` on `mapped_df_diffs[0]`, uses mapping 0 only. `raw` always emits one map. With `num_mappings: [1]` the search frame is that single map.
 
-`algo.regimes`, when set, is an upper bound on the kernel search: at most `regimes - 1` accepted breaks. The recursion keeps the lowest p-value and then the highest statistic, and stops once that many breaks are accepted. An empty or omitted list leaves the search uncapped, which is the default. `late_algo_param_combos` yields one case per listed count. A model-based dimred that already looped the same list (k-means, HMM, and the others whose rank method is `regimes`) is paired with its own count. Classical detectors still read `algo.regimes` as the state count.
+`algo.regimes` is the number of states for classical detectors and for model-based dimred (k-means, HMM, and the others whose rank method is `regimes`). It does not cap the kernel search. `algo.max_breaks` (default empty) is that cap: the frontier search keeps the lowest p-value and then the highest statistic, and stops once that many breaks are accepted. An empty or omitted list leaves the search uncapped. `0` accepts nothing. `late_algo_param_combos` still yields one case per listed `regimes` count, and also one case per listed `max_breaks` value. A model-based dimred that already looped `regimes` is paired with its own count.
 
-`majority_voting` drops a breakpoint when either neighbouring regime is shorter than `algo.min_regime_length`. The default `include_last_regime: [true]` keeps the last breakpoint when the only short piece is the open tail. `include_last_regime: [false]` drops that breakpoint when the tail is shorter than the minimum (a 10-row tail with `min_regime_length: 20` is removed). A tail that meets the minimum is kept either way. Interior short regimes are still dropped. `nopost_processing` leaves the detected breakpoints unchanged. `entropy`, `neighbor_comparison`, `interval_overlap`, `interval_overlap_efficient`, and `lag_interval` have no algorithm; `coerce_params` raises `ValueError` if a config names one.
+`majority_voting` drops a breakpoint when either neighbouring regime is shorter than `algo.min_regime_length`. The default `include_last_regime: [false]` holds the open tail to that minimum, so a short final regime drops the last breakpoint (a 10-row tail with `min_regime_length: 20` is removed). `include_last_regime: [true]` keeps that breakpoint when the only short piece is the open tail. A tail that meets the minimum is kept either way. Interior short regimes are still dropped. Shipped configs under `config/graph1/` and `config/graph2/` set `[false]`. `nopost_processing` leaves the detected breakpoints unchanged. `entropy`, `neighbor_comparison`, `interval_overlap`, `interval_overlap_efficient`, and `lag_interval` have no algorithm; `coerce_params` raises `ValueError` if a config names one.
 
 ```yaml
 algo:
@@ -697,17 +700,24 @@ map is high-dimensional relative to the window size (e.g. default RFF).
 
 Accepted on `TestConfig` and copied onto every `test_param_combos` yield.
 The default reproduces today's i.i.d. row shuffle. `_permutation_test` runs a
-circular block permutation when `scheme` is `block`: consecutive blocks of the
-pooled `[left; right]` rows, a short tail block when `L` does not divide `n`,
-shuffled, then split at the left-window length. `test_breakpoint` passes `scheme` and `block_length` into every permutation
+circular block permutation when `scheme` is `block`: each replicate draws an
+offset `r` in `[0, L)`, rotates the pooled `[left; right]` rows by `r`, cuts
+consecutive blocks (a short tail block when `L` does not divide `n`), shuffles
+those blocks, then splits at the left-window length. A replicate whose left-hand
+rows are exactly one of the two original windows is drawn again (at most 32
+times), so an aligned offset cannot leave a mean shift intact. `test_breakpoint` passes `scheme` and `block_length` into every permutation
 test (`mmd_no_ts`, `mmd_ts`, `mmd_perm`, `mmd_unbiased`, `mmd_linear`,
 `energy_distance`, `multivariate_cusum`). Hotelling T² and KS-PCA ignore the
-setting. The default `iid` scheme keeps the historical row shuffle.
+setting. The default `iid` scheme keeps the historical row shuffle. When the
+resolved `L` leaves fewer than 8 blocks in the pooled sample
+(`ceil(n / L) < 8`, counting a short tail as its own block), a warning is
+logged once per test and length: power is limited and `test.window` should
+be raised. The i.i.d. scheme does not warn.
 
 | Field | Default | Values |
 | ----- | ------- | ------ |
 | `scheme` | `iid` | `iid` (independent rows) or `block` (circular blocks) |
-| `block_length` | `auto` | positive integer, or `auto` (`ceil((1 + rho) / (1 - rho))`, the AR(1) integrated autocorrelation time, clipped to `[1, n/4]`) |
+| `block_length` | `auto` | positive integer, or `auto` (the AR(1) integrated autocorrelation time `ceil((1 + rho) / (1 - rho))` at a one-sided 95% bound on the average bias-corrected lag-1 autocorrelation of the two demeaned windows, clipped to `[1, n/4]`; when that bound is at least 0.8 the length is at least 16) |
 
 `test.n_permutations` (default `null`) is the reshuffle count. `null` means 50,
 or 100 for `mmd_perm`, raised to `max(default, ceil(2 / alpha) - 1)` so
@@ -760,7 +770,7 @@ test:
 
 These limits are discussed in `Gulfstream-Manual.pdf`, Chapter 18, and in the manual sections cited below. The config fields that address them are documented in the permutation and multiple-testing sections above.
 
-**Autocorrelation** (manual §8.6). The default `test.permutation.scheme: iid` shuffles rows. On a persistent series that shuffle breaks the dependence, so a permutation test can reject a true null. `scheme: block` with `block_length: auto` uses circular blocks of length `ceil((1 + rho) / (1 - rho))`, clipped to `[1, n/4]`, where `rho` is the lag-1 autocorrelation of the first pooled column. Hotelling T² and KS-PCA do not use this null.
+**Autocorrelation** (manual §8.6). The default `test.permutation.scheme: iid` shuffles rows. On a persistent series that shuffle breaks the dependence, so a permutation test can reject a true null. `config/graph1/graph1_calibrated.yaml` is the recommended starting point for those inputs (yield levels and other persistent series): it is `default_core.yaml` with `algo.random_state: [42]`, `test.permutation` `scheme: block` and `block_length: auto`, `test.multiple_testing: bh`, `test.window` 80, `test.sample_size` `num_samples` 80, and `algo.min_regime_length` 40. The test keeps at most `num_samples` rows on each side of a split, so the sample has to match the window: 40 was clipping a window of 80 down to an 80-row pool. Two sides of 80 are 160 rows, and that pool still leaves at least 8 blocks when the auto length floors at 16 (ρ bound at least 0.8, `ceil(160 / 16) = 10`). The longer minimum regime drops a short tail that length 20 still kept. `default_core.yaml` stays the i.i.d. smoke config. `scheme: block` with `block_length: auto` uses circular blocks of length `ceil((1 + rho) / (1 - rho))`, clipped to `[1, n/4]`. `rho` is a one-sided 95% upper bound on the average lag-1 autocorrelation of the first column on each side of the split, after that side's mean is removed and the AR(1) lag-1 bias `(1 + 3 rho) / n` is added on that window. When that bound is at least 0.8, the length is at least 16. A mean shift at the split does not count as persistence. Each replicate rotates the pooled rows by a fresh offset in `[0, L)` before the cut. A replicate that reassembles either original window on the left is drawn again, so the aligned-offset atom does not count as a null outcome. When that length leaves fewer than 8 blocks, a warning is logged once per test and length that power is limited and `test.window` should be raised. Hotelling T² and KS-PCA do not use this null.
 
 **Selection bias** (manual §8.6). `find_and_test_bkpts` nominates the search's own best split and tests that split on the same rows. `test.multiple_testing: bh` (Benjamini–Hochberg via `fdr_control_breakpoints`) only filters that list: a candidate the search did not already accept is not promoted, and BH does not remove the bias from testing the chosen split. Sample splitting is not implemented. The default `none` keeps each candidate's own decision.
 
@@ -768,7 +778,7 @@ These limits are discussed in `Gulfstream-Manual.pdf`, Chapter 18, and in the ma
 
 **Permutation floor** (manual §8.3). A permutation p-value cannot be smaller than `1 / (N + 1)`. `test.n_permutations: null` uses 50 (100 for `mmd_perm`) and raises that count so the floor is strictly below `significance_level`; with `multiple_testing: bh` the unset count is raised further so the floor is at most `alpha / M`. An explicit count is not raised. When that count leaves the floor at or above alpha, a warning is logged once per test, count, and alpha. Robustness and uncertainty drop a `significance_level` perturbation that no configured permutation test can attain. Hotelling T² and KS-PCA ignore the count.
 
-Other settings added with the same fixes, each documented in its own section: `algo.hmm_n_init`, `algo.hdp_fix_transitions`, `algo.ms_var_method`, `algo.vol_labeling`, `algo.ns_lambda` (default 0.7308 per year), `algo.include_last_regime`, `algo.num_mappings` (maps above 1 are concatenated for the search), `uncertainty.bootstrap_scheme`, `retrain.threshold_mode`, and `retrain.score.mmd_estimator` (default `biased`). `zscore.method: mixture` whitens with the law of total covariance (within-regime covariance plus the between-regime term). `covering_metric` is length-weighted best Jaccard; `containment_metric` keeps the previous overlap score.
+Other settings added with the same fixes, each documented in its own section: `algo.hmm_n_init`, `algo.hdp_fix_transitions`, `algo.ms_var_method`, `algo.vol_labeling`, `algo.ns_lambda` (default 0.7308 per year), `algo.include_last_regime` (default false), `algo.num_mappings` (maps above 1 are concatenated for the search), `uncertainty.bootstrap_scheme`, `retrain.threshold_mode`, and `retrain.score.mmd_estimator` (default `biased`). `zscore.method: mixture` whitens with the law of total covariance (within-regime covariance plus the between-regime term). `covering_metric` is length-weighted best Jaccard; `containment_metric` keeps the previous overlap score.
 
 ### Window hyperparameters (`test.window`)
 
@@ -776,6 +786,7 @@ Other settings added with the same fixes, each documented in its own section: `a
 | Method        | YAML                                                      | Notes                                    |
 | ------------- | --------------------------------------------------------- | ---------------------------------------- |
 | Fixed         | `method: user_specified`, `window: 40`                    | Default in `default_core.yaml`           |
+| Fixed         | `method: user_specified`, `window: 80`                    | `graph1_calibrated.yaml`, with `num_samples: 80` so each side keeps the window. A block length of 16 then leaves at least 8 blocks on the 160-row pool |
 | ESS heuristic | `method: ess`, `ess_fraction`, `min_window`, `max_window` | Lag-1 ρ on the PCA frame when lag selection built one, otherwise the dimred frame; a missing or short frame stays at window 40 |
 
 
@@ -832,7 +843,7 @@ Notebooks compare runs with `covering_metric`, `breakpoint_precision_recall_f1`,
 | ----------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | Streaming Graph 1       | `streaming.enabled` / `detect_regimes_incremental` | Expanding or rolling windows; optional `lock_prefix` for confirmed breaks           |
 | Panel joint breakpoints | `panel.enabled` / `detect_regimes_panel`           | Per-group segmentation → majority / intersection / union consensus; `panel_support` |
-| Uncertainty bands       | `uncertainty.enabled` → `SegmentResults.bkpt_ci`   | Percentile bands from robustness HP ensembles + block bootstrap. `bootstrap_scheme: within_regime` (default) resamples inside each baseline regime and keeps those regimes in order; `circular` wraps the whole series |
+| Uncertainty bands       | `uncertainty.enabled` → `SegmentResults.bkpt_ci`   | Default sources are robustness HP ensembles and a Hansen (2000) profile band on the mapped search frame (critical value 5.94 at 90% and 7.35 at 95%, linearly interpolated). A baseline break outside its profile band is low-confidence. `bootstrap` stays available. `bootstrap_scheme: within_regime` (default) resamples inside each baseline regime and keeps those regimes in order, so those replicates contain the baseline break by construction; `circular` wraps the whole series |
 | CI ribbon overlays      | `metrics.plot_ci_ribbons` (default true)           | Shaded index bands on regime plots from `bkpt_ci`                                   |
 | Excel export            | `export.excel`                                     | Breakpoints / CI / PanelSupport / Meta sheets; optional `path` or `dir`+`filename`  |
 | JSON event stream       | `events`                                           | NDJSON lines (`run_started`, `breakpoint_confirmed`, `run_complete`, …)             |
@@ -854,7 +865,7 @@ panel:
 
 uncertainty:
   enabled: true
-  sources: [robustness, bootstrap]
+  sources: [robustness, profile]   # bootstrap is optional; within_regime contains the baseline break by construction
   level: 0.9
   n_bootstrap: 8
   bootstrap_block: 20
@@ -901,7 +912,7 @@ equity data.
 | Section | Stage | Wired into | Notes |
 | ------- | ----- | ---------- | ----- |
 | `zscore` | Regime-aware Mahalanobis z-vectors (`gulfstream.metrics.regime_zscores`) | `pipelines._shared.produce_all_metrics` | `method`: `pooled` (default) / `covariance_aware` / `mixture` (within plus between-regime covariance) / `mahalanobis_weights` |
-| `bkpt_selection` | Elbow / LASSO breakpoint-count learning (`gulfstream.detection.bkpt_selection`) | Top of `run_graph1` / `run_graph2`, before detection runs | Overrides `algo.regimes`. Classical detectors use the count as the state count. Kernel search accepts at most `regimes - 1` breaks |
+| `bkpt_selection` | Elbow / LASSO breakpoint-count learning (`gulfstream.detection.bkpt_selection`) | Top of `run_graph1` / `run_graph2`, before detection runs | Writes `algo.regimes` (count + 1, the state count) and `algo.max_breaks` (the learned break count, the kernel-search cap) |
 | `forecast` | Post-regime forecasting (`gulfstream.forecast`) | `pipelines._shared.produce_all_metrics` | `method`: `xgboost` (single target) or `tcn` (all feature columns, `lightning.pytorch.LightningModule`) |
 
 
@@ -949,9 +960,10 @@ refined.forecast        # {"method": "xgboost", "metrics": {...}, "future": ndar
 grid still returns the single-pass result, which does not carry those fields.
 `bkpt_selection` is unaffected, since it acts before detection runs.
 
-`bkpt_selection` writes the learned count into `algo.regimes` before detection.
-Classical detectors use it as the state count. Kernel search
-(`find_and_test_bkpts`) accepts at most `regimes - 1` breaks, in order of
+`bkpt_selection` writes the learned state count into `algo.regimes` and the
+learned break count into `algo.max_breaks` before detection. Classical
+detectors use `algo.regimes` as the state count. Kernel search
+(`find_and_test_bkpts`) accepts at most `max_breaks` breaks, in order of
 p-value then statistic, and stops the recursion there.
 
 New dependencies: `xgboost`, `pytorch-tcn`.

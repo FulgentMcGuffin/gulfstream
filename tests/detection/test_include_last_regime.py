@@ -1,9 +1,19 @@
 """``include_last_regime: false`` drops a short final regime."""
 
+from pathlib import Path
+
 import polars as pl
 
+from gulfstream.common.config import coerce_params, load_config
 from gulfstream.common.results import AlgoResults, SegmentResults
-from gulfstream.detection.postprocess import classical_post_process, post_process
+from gulfstream.detection.postprocess import (
+    classical_post_process,
+    post_process,
+    post_processing_params_generator,
+)
+
+_ROOT = Path(__file__).resolve().parents[2]
+_DEFAULT_CORE = _ROOT / "config" / "graph1" / "default_core.yaml"
 
 
 def _frame(n: int = 100) -> pl.DataFrame:
@@ -89,3 +99,42 @@ def test_classical_false_drops_the_short_tail_and_keeps_state_labels() -> None:
     assert out.bkpts == [40]
     assert out.labels == [0] * 40 + [1] * 60
     assert out.state_labels == [0] * 40 + [1] * 50 + [0] * 10
+
+
+def _vote_resolved(params: dict, *, n: int = 300) -> SegmentResults:
+    """Apply the first post-processing combo ``params`` resolves to."""
+    processing = next(post_processing_params_generator("mmd_no_ts", params))
+    res = SegmentResults(
+        bkpts=[100, 285],
+        labels=[0] * 100 + [1] * 185 + [2] * 15,
+    )
+    return post_process(
+        res=res,
+        processing_params=processing,
+        params=params,
+        length=n,
+        df_dimred=pl.DataFrame({"f0": [0.0] * n}),
+    )
+
+
+def test_default_core_drops_a_fifteen_row_final_regime() -> None:
+    """``default_core.yaml`` holds a 15-row tail to ``min_regime_length`` 20.
+
+    Breaks ``[100, 285]`` on ``n = 300`` become ``[100]``. Turning
+    ``include_last_regime`` on keeps both. A config that omits the key
+    resolves the same way as ``false``.
+    """
+    loaded = load_config(_DEFAULT_CORE, img_dir="img", log_dir="log").to_params()
+    assert loaded["algo"]["post_processing_method"] == ["majority_voting"]
+    assert loaded["algo"]["min_regime_length"] == [20]
+    assert loaded["algo"]["include_last_regime"] == [False]
+    assert _vote_resolved(loaded).bkpts == [100]
+
+    kept = {**loaded, "algo": {**loaded["algo"], "include_last_regime": [True]}}
+    assert _vote_resolved(kept).bkpts == [100, 285]
+
+    omitted = {**loaded, "algo": dict(loaded["algo"])}
+    del omitted["algo"]["include_last_regime"]
+    coerced = coerce_params(omitted)
+    assert coerced["algo"]["include_last_regime"] == [False]
+    assert _vote_resolved(coerced).bkpts == [100]

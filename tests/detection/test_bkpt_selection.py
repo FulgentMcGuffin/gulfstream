@@ -125,6 +125,7 @@ def test_apply_bkpt_selection_overrides_regimes_when_enabled():
     assert out is not params
     assert params["algo"]["regimes"] == [3]  # original untouched
     assert out["algo"]["regimes"] == [2]
+    assert out["algo"]["max_breaks"] == [1]
     assert out["bkpt_selection"]["suggested_regimes"] == 2
     assert out["bkpt_selection"]["suggested_breakpoints"] == 1
 
@@ -169,10 +170,12 @@ def _kernel_params() -> dict:
 
 
 def test_learned_two_regimes_cap_a_four_break_kernel_run():
-    """Elbow learning of 2 regimes leaves the kernel search at most one break.
+    """Elbow learning of one break writes ``max_breaks`` 1.
 
-    ``nu`` 0.8 stops after the first cost drop. The same depth-4 search
-    without selection keeps all four breaks.
+    ``nu`` 0.8 stops after the first cost drop, so the kernel search keeps
+    at most that break. The same depth-4 search without selection keeps all
+    four breaks. ``algo.regimes`` is the state count (2) and is not the cap.
+    Setting ``max_breaks`` by hand with selection off applies the same cap.
     """
     df = _four_break_frame()
     params = {
@@ -181,6 +184,7 @@ def test_learned_two_regimes_cap_a_four_break_kernel_run():
     }
     selected = apply_bkpt_selection(df, params)
     assert selected["algo"]["regimes"] == [2]
+    assert selected["algo"]["max_breaks"] == [1]
     assert selected["bkpt_selection"]["suggested_regimes"] == 2
     assert selected["bkpt_selection"]["suggested_breakpoints"] == 1
 
@@ -190,3 +194,11 @@ def test_learned_two_regimes_cap_a_four_break_kernel_run():
 
     uncapped = run_single_segmentation(df, _kernel_params())
     assert uncapped.bkpts == [40, 80, 120, 160]
+
+    hand = _kernel_params()
+    hand["algo"]["max_breaks"] = [1]
+    hand["bkpt_selection"] = {"enabled": False}
+    assert apply_bkpt_selection(df, hand) is hand
+    manual = run_single_segmentation(df, hand)
+    assert len(manual.bkpts) <= 1
+    assert manual.bkpts == [120]

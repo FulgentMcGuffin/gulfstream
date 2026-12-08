@@ -9,7 +9,7 @@ algo:
   random_state: [42]
   post_processing_method: [majority_voting]
   min_regime_length: [20]
-  include_last_regime: [true]
+  include_last_regime: [false]
 
 metrics:
   mode: write

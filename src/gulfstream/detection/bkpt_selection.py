@@ -178,21 +178,17 @@ def apply_bkpt_selection(df: pl.DataFrame, params: dict) -> dict:
     :class:`gulfstream.common.config.BkptSelectionConfig`); returns ``params``
     unchanged when disabled, so default Graph 1 / Graph 2 execution is
     unaffected. When enabled, projects ``df`` to its leading principal
-    component, learns a breakpoint count, and writes the resulting regime
-    count into ``algo.regimes``. Classical detectors (kmeans, HMM, MS-VAR,
-    and the rest) read that count as the number of states. The kernel
-    search reads it as a cap: ``find_and_test_bkpts`` accepts at most
-    ``regimes - 1`` breaks, lowest p-value then highest statistic, and
-    stops the recursion there. An empty ``algo.regimes`` leaves the
-    kernel search uncapped.
+    component, learns a breakpoint count, and writes ``algo.regimes``
+    (count + 1, the classical state count) and ``algo.max_breaks`` (the
+    learned break count, the kernel-search cap).
 
     Args:
         df: Feature frame Graph 1 / Graph 2 is about to run on.
         params: Coerced params dict (post ``coerce_params``).
 
     Returns:
-        ``params`` with ``algo.regimes`` overridden and a
-        ``bkpt_selection.suggested_regimes`` / ``suggested_breakpoints``
+        ``params`` with ``algo.regimes`` and ``algo.max_breaks`` overridden
+        and a ``bkpt_selection.suggested_regimes`` / ``suggested_breakpoints``
         note attached (a deep copy); the same object, unmodified, when the
         stage is disabled.
     """
@@ -217,15 +213,18 @@ def apply_bkpt_selection(df: pl.DataFrame, params: dict) -> dict:
     out = copy.deepcopy(params)
     algo = out.setdefault("algo", {})
     algo["regimes"] = [n_regimes]
+    algo["max_breaks"] = [n_bkpts]
     out["bkpt_selection"] = {
         **cfg,
         "suggested_regimes": n_regimes,
         "suggested_breakpoints": n_bkpts,
     }
     logger.info(
-        "bkpt_selection (%s): suggested %d breakpoints -> algo.regimes=[%d].",
+        "bkpt_selection (%s): suggested %d breakpoints -> "
+        "algo.regimes=[%d], algo.max_breaks=[%d].",
         method,
         n_bkpts,
         n_regimes,
+        n_bkpts,
     )
     return out

@@ -36,7 +36,7 @@ def _frame(seed: int, *, shift: float = 0.0) -> pl.DataFrame:
 
 
 def _breakpoints(seed: int, mode: str, *, shift: float = 0.0) -> list[int]:
-    """One default-core pass. The global seed fixes the unseeded RFF draw."""
+    """One default-core pass. RFF uses ``algo.random_state``; the global seed covers the rest."""
     np.random.seed(seed)
     result = run_single_segmentation(_frame(seed, shift=shift), _params(mode))
     return list(result.bkpts)

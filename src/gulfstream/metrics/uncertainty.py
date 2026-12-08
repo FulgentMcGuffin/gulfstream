@@ -16,6 +16,17 @@ from gulfstream.pipelines import single_pass as single_run
 
 logger = logging.getLogger(__name__)
 
+# Hansen (2000) likelihood-ratio inversion. The 90% and 95% points are the
+# tabulated critical values; other levels are the line through those two.
+_PROFILE_LEVEL_LO = 0.90
+_PROFILE_LEVEL_HI = 0.95
+_PROFILE_CRIT_90 = 5.94
+_PROFILE_CRIT_95 = 7.35
+_PROFILE_MARGIN = 10
+# Robustness perturbations plus a Hansen profile band. Bootstrap stays opt-in:
+# ``within_regime`` replicates contain the baseline break by construction.
+_DEFAULT_SOURCES = ("robustness", "profile")
+
 
 def _slim_params(params: dict) -> dict:
     out = copy.deepcopy(params)
@@ -183,6 +194,155 @@ def _collect_bootstrap_samples(
     return samples
 
 
+def _profile_critical_value(level: float) -> float:
+    """Hansen critical value at ``level``, interpolated between 0.90 and 0.95."""
+    span = _PROFILE_LEVEL_HI - _PROFILE_LEVEL_LO
+    weight = (float(level) - _PROFILE_LEVEL_LO) / span
+    return _PROFILE_CRIT_90 + weight * (_PROFILE_CRIT_95 - _PROFILE_CRIT_90)
+
+
+def _two_segment_sse(y: np.ndarray) -> np.ndarray:
+    """Two-mean ℓ2 cost for every split ``k`` in ``1 .. n - 1``.
+
+    Entry ``k - 1`` is the cost of ``y[:k]`` and ``y[k:]``.
+    """
+    series = np.asarray(y, dtype=float).reshape(-1)
+    n = int(series.size)
+    if n < 2:
+        return np.empty(0, dtype=float)
+    cumulative = np.cumsum(series)
+    cumulative_sq = np.cumsum(series * series)
+    k = np.arange(1, n)
+    left_sum = cumulative[k - 1]
+    left_sse = cumulative_sq[k - 1] - (left_sum * left_sum) / k
+    right_n = n - k
+    right_sum = cumulative[-1] - left_sum
+    right_sse = (cumulative_sq[-1] - cumulative_sq[k - 1]) - (right_sum * right_sum) / right_n
+    return np.maximum(left_sse + right_sse, 0.0)
+
+
+def _break_neighbourhoods(n: int, bkpts: list[int]) -> list[tuple[int, int, int]]:
+    """``(left_edge, break, right_edge)`` for each baseline break inside ``(0, n)``."""
+    edges = [0]
+    for raw in sorted(int(b) for b in bkpts):
+        if 0 < raw < n and raw != edges[-1]:
+            edges.append(raw)
+    if edges[-1] != n:
+        edges.append(n)
+    return [
+        (edges[i - 1], edges[i], edges[i + 1])
+        for i in range(1, len(edges) - 1)
+    ]
+
+
+def _mapped_search_matrix(df: pl.DataFrame, params: dict) -> np.ndarray:
+    """Rows of the frame the ruptures search minimises.
+
+    That frame is the column-wise concatenation of the feature maps on the
+    first dimensionality-reduction embedding. An embedding whose length is
+    not the original series (DMD windows) is not aligned with baseline
+    breaks, so the original feature columns are used instead. With no
+    ``algo.dimred`` entry the original columns are the search frame.
+    """
+    from gulfstream.detection.algorithm import _search_and_test_frames
+    from gulfstream.dimred import dispatcher as dimension_reduction
+    from gulfstream.features import kernel_map as kernel_feature_mapping
+
+    algo = params.get("algo") or {}
+    reduced = df
+    if algo.get("dimred"):
+        reduced = next(dimension_reduction.dimred_generator(df, params)).df
+    search = reduced
+    if algo.get("feature_map_approx_method"):
+        try:
+            mapped = next(kernel_feature_mapping.feature_map_generator(reduced, params))
+        except StopIteration:
+            mapped = None
+        if mapped is not None and mapped.dfs:
+            search, _tested = _search_and_test_frames(list(mapped.dfs), reduced)
+    if search.height != df.height:
+        logger.info(
+            "Profile search frame has length %s; using the %s-row feature frame.",
+            search.height,
+            df.height,
+        )
+        search = df
+    return frames.to_numpy(search)
+
+
+def _profile_band_on_segment(
+    segment: np.ndarray,
+    origin: int,
+    break_at: int,
+    *,
+    level: float,
+    margin: int = _PROFILE_MARGIN,
+) -> tuple[int, int] | None:
+    """Smallest and largest split whose likelihood ratio stays within ``level``.
+
+    ``segment`` is the search frame on ``[origin, origin + n)``. The split
+    direction is the unit difference of the means on either side of
+    ``break_at``. ``SSE`` is the two-segment ℓ2 cost of the projected series,
+    ``sigma2 = min SSE / (n - 2)``, and ``LR = (SSE - min SSE) / sigma2``.
+    Splits run over local indices ``[margin, n - margin]``.
+    """
+    values = np.asarray(segment, dtype=float)
+    if values.ndim == 1:
+        values = values.reshape(-1, 1)
+    n = int(values.shape[0])
+    local_break = int(break_at) - int(origin)
+    if n < 2 or values.shape[1] == 0 or not 0 < local_break < n:
+        return None
+    delta = values[local_break:].mean(axis=0) - values[:local_break].mean(axis=0)
+    norm = float(np.linalg.norm(delta))
+    k_lo = int(margin)
+    k_hi = n - int(margin)
+    if k_lo > k_hi or k_lo < 1 or k_hi > n - 1:
+        return None
+    if not np.isfinite(norm) or norm == 0.0:
+        return origin + k_lo, origin + k_hi
+    projected = values @ (delta / norm)
+    costs = _two_segment_sse(projected)
+    window = costs[k_lo - 1 : k_hi]
+    if window.size == 0 or not np.isfinite(window).all():
+        return None
+    min_sse = float(np.min(window))
+    sigma2 = min_sse / (n - 2)
+    if not np.isfinite(sigma2) or sigma2 <= 0.0:
+        keep = np.flatnonzero(np.isclose(window, min_sse))
+    else:
+        likelihood_ratio = (window - min_sse) / sigma2
+        keep = np.flatnonzero(likelihood_ratio <= _profile_critical_value(level))
+    if keep.size == 0:
+        return None
+    return origin + k_lo + int(keep[0]), origin + k_lo + int(keep[-1])
+
+
+def _profile_bands(
+    df: pl.DataFrame,
+    params: dict,
+    bkpts: list[int],
+    *,
+    level: float,
+) -> dict[int, tuple[int, int]]:
+    """Hansen profile band for each baseline break. The band need not contain it."""
+    if not bkpts or df.height == 0:
+        return {}
+    matrix = _mapped_search_matrix(df, params)
+    n = int(matrix.shape[0])
+    bands: dict[int, tuple[int, int]] = {}
+    for left, break_at, right in _break_neighbourhoods(n, bkpts):
+        band = _profile_band_on_segment(
+            matrix[left:right],
+            left,
+            break_at,
+            level=level,
+        )
+        if band is not None:
+            bands[break_at] = band
+    return bands
+
+
 def _bands_from_samples(
     baseline_bkpts: list[int],
     samples: list[list[int]],
@@ -225,16 +385,27 @@ def evaluate_uncertainty(
     params: dict,
     baseline: SegmentResults,
 ) -> SegmentResults:
-    """Attach calibrated ``bkpt_ci`` bands from robustness / bootstrap ensembles."""
+    """Attach calibrated ``bkpt_ci`` bands.
+
+    ``robustness`` and ``bootstrap`` are percentile bands of ensemble
+    breakpoints. ``profile`` is a Hansen likelihood-ratio band on the
+    mapped search frame and is not expanded to contain the baseline break.
+    When both are present, the profile interval is the reported band.
+    A baseline break that falls outside its own profile band is appended to
+    ``low_confidence_bkpts``. The default sources are robustness and profile.
+    """
     cfg = params.get("uncertainty") or {}
     if not cfg.get("enabled", False):
         return baseline
 
     level = float(cfg.get("level", 0.9))
     tolerance = int(cfg.get("match_tolerance", 5))
-    sources = [str(s).lower() for s in (cfg.get("sources") or ["robustness", "bootstrap"])]
+    sources = [str(s).lower() for s in (cfg.get("sources") or _DEFAULT_SOURCES)]
     samples: list[list[int]] = []
+    profile_ci: dict[int, tuple[int, int]] = {}
 
+    if "profile" in sources:
+        profile_ci = _profile_bands(df, params, list(baseline.bkpts), level=level)
     if "robustness" in sources:
         samples.extend(_collect_robustness_samples(df, params))
     scheme = _bootstrap_scheme(
@@ -253,22 +424,26 @@ def evaluate_uncertainty(
             )
         )
 
-    if not samples:
+    ci: dict[int, tuple[int, int]] = {}
+    if samples:
+        ci = _bands_from_samples(
+            list(baseline.bkpts),
+            samples,
+            level=level,
+            tolerance=tolerance,
+            length=df.height,
+        )
+    if profile_ci:
+        ci.update(profile_ci)
+    if not ci:
         logger.warning("Uncertainty enabled but no ensemble samples collected.")
         return baseline
 
-    ci = _bands_from_samples(
-        list(baseline.bkpts),
-        samples,
-        level=level,
-        tolerance=tolerance,
-        length=df.height,
-    )
-    # Low confidence: wide bands relative to series length
+    # Low confidence: wide bands, or a profile band that misses its own break.
     width_thresh = max(tolerance * 3, int(0.02 * df.height))
     low = [b for b, (lo, hi) in ci.items() if (hi - lo) > width_thresh]
-    # Merge with existing low_confidence from persistence
-    low = sorted(set(list(baseline.low_confidence_bkpts or []) + low))
+    missed = [b for b, (lo, hi) in profile_ci.items() if b < lo or b > hi]
+    low = sorted(set(list(baseline.low_confidence_bkpts or []) + low + missed))
 
     logger.info("Uncertainty bands (level=%.2f): %s", level, ci)
     return SegmentResults(
@@ -281,6 +456,11 @@ def evaluate_uncertainty(
                 "n_samples": len(samples),
                 "sources": sources,
                 "bootstrap_scheme": str(scheme),
+                **(
+                    {"profile_crit": _profile_critical_value(level)}
+                    if "profile" in sources
+                    else {}
+                ),
             },
         },
         hierarchy=dict(baseline.hierarchy or {}),

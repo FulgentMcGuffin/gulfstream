@@ -1,0 +1,131 @@
+"""Hansen profile bands do not contain a baseline break by construction."""
+
+from datetime import date, timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+import polars as pl
+import pytest
+
+from gulfstream.common.config import UncertaintyConfig, load_config
+from gulfstream.common.results import SegmentResults
+from gulfstream.metrics.uncertainty import (
+    _DEFAULT_SOURCES,
+    _two_segment_sse,
+    evaluate_uncertainty,
+)
+
+_ROOT = Path(__file__).resolve().parents[2]
+_BANDS = _ROOT / "config" / "graph1" / "graph1_uncertainty_bands.yaml"
+
+
+def _frame(values: np.ndarray) -> pl.DataFrame:
+    matrix = np.asarray(values, dtype=float)
+    if matrix.ndim == 1:
+        matrix = matrix.reshape(-1, 1)
+    n = int(matrix.shape[0])
+    columns: dict[str, list] = {
+        "date": [date(2000, 1, 1) + timedelta(days=i) for i in range(n)],
+    }
+    for j in range(matrix.shape[1]):
+        columns[f"f{j}"] = matrix[:, j].tolist()
+    return pl.DataFrame(columns)
+
+
+def _profile_params() -> dict:
+    return {
+        "uncertainty": {"enabled": True, "sources": ["profile"], "level": 0.9},
+        "algo": {},
+    }
+
+
+def _detected_break(series: np.ndarray) -> int:
+    """One-break l2 estimate on the same interior the profile scans."""
+    costs = _two_segment_sse(series)
+    n = int(np.asarray(series).shape[0])
+    window = costs[9 : n - 10]
+    return 10 + int(np.argmin(window))
+
+
+def test_default_sources_are_robustness_and_profile() -> None:
+    assert list(UncertaintyConfig().sources) == ["robustness", "profile"]
+    assert _DEFAULT_SOURCES == ("robustness", "profile")
+    loaded = load_config(_BANDS, img_dir="outputs/img", log_dir="outputs/log")
+    assert loaded.uncertainty.sources == ["robustness", "profile"]
+
+
+def test_omitted_sources_call_profile_and_skip_bootstrap() -> None:
+    seen: list[str] = []
+    df = _frame(np.zeros((30, 1)))
+    baseline = SegmentResults(bkpts=[15])
+
+    def _profile(*_args, **_kwargs):
+        seen.append("profile")
+        return {15: (12, 18)}
+
+    def _robustness(*_args, **_kwargs):
+        seen.append("robustness")
+        return []
+
+    def _bootstrap(*_args, **_kwargs):
+        seen.append("bootstrap")
+        return []
+
+    with (
+        patch("gulfstream.metrics.uncertainty._profile_bands", _profile),
+        patch("gulfstream.metrics.uncertainty._collect_robustness_samples", _robustness),
+        patch("gulfstream.metrics.uncertainty._collect_bootstrap_samples", _bootstrap),
+    ):
+        out = evaluate_uncertainty(df, {"uncertainty": {"enabled": True}}, baseline)
+
+    assert seen == ["profile", "robustness"]
+    assert out.bkpt_ci[15] == (12, 18)
+    assert 15 not in out.low_confidence_bkpts
+
+
+def test_misplaced_break_profile_covers_the_shift_and_is_low_confidence() -> None:
+    rng = np.random.default_rng(5)
+    values = rng.normal(0, 1, (600, 4))
+    values[300:] += 0.5
+    out = evaluate_uncertainty(
+        _frame(values),
+        _profile_params(),
+        SegmentResults(bkpts=[380]),
+    )
+    lo, hi = out.bkpt_ci[380]
+    assert lo <= 300 <= hi
+    assert 380 in out.low_confidence_bkpts
+
+
+def test_unit_shift_profile_band_contains_the_break_and_is_narrow() -> None:
+    rng = np.random.default_rng(5)
+    values = rng.normal(0, 1, (600, 4))
+    values[300:] += 1.0
+    out = evaluate_uncertainty(
+        _frame(values),
+        _profile_params(),
+        SegmentResults(bkpts=[300]),
+    )
+    lo, hi = out.bkpt_ci[300]
+    assert lo <= 300 <= hi
+    assert hi - lo <= 30
+    assert 300 not in out.low_confidence_bkpts
+
+
+@pytest.mark.slow
+def test_profile_band_covers_the_true_break_on_most_seeds() -> None:
+    hits = 0
+    for seed in range(100):
+        rng = np.random.default_rng(seed)
+        series = rng.normal(0, 1, 600)
+        series[300:] += 1.0
+        detected = _detected_break(series)
+        out = evaluate_uncertainty(
+            _frame(series),
+            _profile_params(),
+            SegmentResults(bkpts=[detected]),
+        )
+        lo, hi = out.bkpt_ci[detected]
+        hits += int(lo <= 300 <= hi)
+    assert hits >= 80

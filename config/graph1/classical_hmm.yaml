@@ -1,4 +1,6 @@
 algo:
+  random_state: [42]
+  hmm_n_init: [5]
   detection_backend: [classical]
   dimred: [raw]
   feature_map_approx_method: [raw]
@@ -8,7 +10,7 @@ algo:
   hmm_n_iter: [50]
   post_processing_method: [nopost_processing]
   min_regime_length: [1]
-  include_last_regime: [true]
+  include_last_regime: [false]
 
 metrics:
   mode: write

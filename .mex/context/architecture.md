@@ -23,7 +23,7 @@ edges:
 # Broad overview: keep this empty unless a claim depends on a few specific symbols.
 # Entry shape: { node: "function:<tier-1-id>", fingerprint: "mh:64:<hex>" }
 grounds_to: []
-last_updated: 2026-12-07
+last_updated: 2026-12-08
 ---
 
 # Architecture
@@ -49,7 +49,7 @@ The desktop front end sits strictly *above* that line: `gulfstream.gui` edits a 
 - **Graph 2 pipeline** (`gulfstream.pipelines.graph2`) — Iterative refinement: builds feature×regime score heatmap, selects worst regime/features, re-runs Graph 1 on slice, merges breakpoints, repeats until convergence or max_iter
 - **Configuration** (`gulfstream.common.config`) — Pydantic v2 Config object with nested sub-configs (AlgoConfig, TestConfig, MetricsConfig, RetrainConfig) that can be loaded from YAML or passed as dicts
 - **Detection backends** (`gulfstream.detectors`) — Kernel ruptures (PELT/Binseg/etc + MMD/energy-distance test) vs classical (k-means, HMM, GARCH, MS-VAR, etc.) with pluggable statistical tests
-- **Breakpoint-count selection** (`gulfstream.detection.bkpt_selection`) — Elbow-method and LASSO-path candidate-count selection, additive to the WBS/BOCPD threshold search in `gulfstream.detection.search`. Wired into both graphs: `run_graph1` and `run_graph2` call `apply_bkpt_selection` before detection when `bkpt_selection.enabled` is set, and the learned count is written onto `algo.regimes`
+- **Breakpoint-count selection** (`gulfstream.detection.bkpt_selection`) — Elbow-method and LASSO-path candidate-count selection, additive to the WBS/BOCPD threshold search in `gulfstream.detection.search`. Wired into both graphs: `run_graph1` and `run_graph2` call `apply_bkpt_selection` before detection when `bkpt_selection.enabled` is set, and the learned state count is written onto `algo.regimes` and the learned break count onto `algo.max_breaks`
 - **Regime-aware z-scores** (`gulfstream.metrics.regime_zscores`) — Mahalanobis whitening z-vectors (per-regime, mixture, and pooled variants) over a segmentation's `bkpts`. Wired into both graphs through `produce_all_metrics` (`evaluate_regime_zscores`) when `zscore.enabled` is set. Graph 1 copies that section onto each grid case; Graph 2 passes the full params into the same call
 - **Forecasting** (`gulfstream.forecast`) — XGBoost lag-feature and TCN (`pytorch-tcn` + Lightning) one-step-ahead forecasters. Wired into both graphs through `produce_all_metrics` (`evaluate_forecast`) when `forecast.enabled` is set, on the same path as the z-scores
 - **Workflow documents** (`gulfstream.workflow`) — `bundle` (the `.gsflow.yaml` model: inlined source, per-stage `Config`, seed, fingerprints), `defaults` (a *runnable* starting config — a bare `Config` has no kernel params and detects nothing), `materialize` (bundle → run folder of CLI-compatible YAML), `runner` (the sole executor; also the `gulfstream-replay` entry), `protocol` (NDJSON messages over stdout/stdin), `history` (`run.json` records, provenance, pruning). Imports without Qt.

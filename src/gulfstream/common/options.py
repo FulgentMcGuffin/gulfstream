@@ -121,7 +121,8 @@ class BootstrapScheme(StrEnum):
 
     ``circular`` draws blocks from the whole series and wraps at the ends.
     ``within_regime`` draws blocks only inside each baseline regime and
-    stitches those regimes back in their original order.
+    stitches those regimes back in their original order. Those replicates
+    contain the baseline break by construction.
     """
 
     CIRCULAR = "circular"

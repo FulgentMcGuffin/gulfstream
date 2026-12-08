@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
-from gulfstream.common.config import AlgoConfig
+from gulfstream.common.config import AlgoConfig, load_config
 from gulfstream.common.options import VolLabeling
 from gulfstream.detectors.garch_regimes import (
     garch_param_generator,
@@ -22,6 +24,21 @@ from gulfstream.gui.widgets.factory import _dependency_satisfied
 
 def _levels(n: int = 60, seed: int = 0) -> np.ndarray:
     return np.cumsum(np.random.default_rng(seed).normal(size=n))
+
+
+_VOL_CONFIGS = (
+    Path(__file__).resolve().parents[2] / "config" / "graph1" / "classical_garch.yaml",
+    Path(__file__).resolve().parents[2]
+    / "config"
+    / "graph1"
+    / "classical_stochastic_vol.yaml",
+)
+
+
+@pytest.mark.parametrize("path", _VOL_CONFIGS, ids=["garch", "stochastic_vol"])
+def test_shipped_vol_configs_load_hmm(path: Path) -> None:
+    cfg = load_config(path, img_dir="outputs/img", log_dir="outputs/log")
+    assert cfg.algo.vol_labeling == [VolLabeling.HMM]
 
 
 def test_default_labeling_is_quantile() -> None:

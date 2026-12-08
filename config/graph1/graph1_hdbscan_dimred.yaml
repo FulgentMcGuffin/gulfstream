@@ -1,5 +1,6 @@
 # Graph 1 core path using HDBSCAN distances-to-centroids as dimred.
 algo:
+  random_state: [42]
   dimred: [hdbscan]
   hdbscan_min_cluster_size: [20]
   hdbscan_min_samples: [5]
@@ -17,7 +18,7 @@ algo:
       gamma_method: median
   post_processing_method: [majority_voting]
   min_regime_length: [20]
-  include_last_regime: [true]
+  include_last_regime: [false]
 
 test:
   choice: [mmd_no_ts]

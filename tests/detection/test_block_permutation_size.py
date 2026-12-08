@@ -40,8 +40,13 @@ def _frame(values: np.ndarray) -> pl.DataFrame:
     )
 
 
-def _rejection_rate(rho: float, scheme: str) -> float:
-    """Share of null series on which ``mmd_no_ts`` accepts the midpoint."""
+def _rejection_rate(rho: float, scheme: str, shift: float = 0.0) -> float:
+    """Share of series on which ``mmd_no_ts`` accepts the midpoint.
+
+    ``shift`` is added to every row from the midpoint onward. The AR(1) is
+    scaled to marginal variance 1, so ``shift=1`` is a 1σ mean change on the
+    right window.
+    """
     n = 2 * (_WINDOW + _LAG) + 2
     bkpt = n // 2
     params = {
@@ -53,7 +58,11 @@ def _rejection_rate(rho: float, scheme: str) -> float:
     }
     hits = 0
     for seed in range(_N_SEEDS):
-        accepted = run_breakpoint_test(_frame(_ar1(seed, rho, n)), bkpt, params)[2]
+        values = _ar1(seed, rho, n)
+        if shift:
+            values = values.copy()
+            values[bkpt:] += shift
+        accepted = run_breakpoint_test(_frame(values), bkpt, params)[2]
         hits += int(accepted)
     return hits / _N_SEEDS
 
@@ -74,3 +83,17 @@ def test_block_permutation_calibrates_ar1_mmd_null() -> None:
     assert rates[(0.8, "block")] <= 0.12, rates
     assert rates[(0.0, "iid")] <= 0.10, rates
     assert rates[(0.0, "block")] <= 0.10, rates
+
+
+@pytest.mark.slow
+def test_block_auto_holds_size_and_power_on_ar1() -> None:
+    """Block auto stays near the nominal level and still sees a 1σ shift.
+
+    Same windows as :func:`test_block_permutation_calibrates_ar1_mmd_null`.
+    The shift is +1 from the midpoint, which moves only the right window.
+    """
+    nulls = {rho: _rejection_rate(rho, "block") for rho in (0.5, 0.8, 0.9)}
+    for rho, rate in nulls.items():
+        assert rate <= 0.10, (rho, rate, nulls)
+    power = _rejection_rate(0.8, "block", shift=1.0)
+    assert power >= 0.42, power

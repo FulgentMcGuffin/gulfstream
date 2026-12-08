@@ -225,10 +225,22 @@ _ALGO: list[FieldSpec] = [
         tier=Tier.SIMPLE,
         minimum=1,
         help=(
-            "How many regimes to find. Classical models use this as the state "
-            "count. Kernel search accepts at most one fewer breakpoint than "
-            "this, keeping the strongest splits. Leave empty for an uncapped "
-            "kernel search."
+            "How many regimes to find. Classical models and model-based "
+            "dimensionality reduction use this as the state count."
+        ),
+    ),
+    _spec(
+        "algo.max_breaks",
+        "Maximum breakpoints",
+        kind=FieldKind.INT,
+        sweep=True,
+        page=Page.DETECTION,
+        group="Approach",
+        minimum=0,
+        help=(
+            "Upper bound on breakpoints the kernel search may accept. "
+            "It keeps the strongest splits and stops at this count. "
+            "Leave empty for no cap. Classical detectors ignore this."
         ),
     ),
     _spec(
@@ -272,8 +284,9 @@ _ALGO: list[FieldSpec] = [
         page=Page.DETECTION,
         group="Search depth",
         help=(
-            "When on, keep the last change point even if the final regime is shorter "
-            "than the minimum length. When off, that short tail drops the last change point."
+            "Off by default. A final regime shorter than the minimum length drops the "
+            "last change point. Turn it on to keep that change point when the only "
+            "short piece is the open tail."
         ),
     ),
     _spec(
@@ -774,7 +787,10 @@ _TEST: list[FieldSpec] = [
         depends_on="test.permutation.scheme",
         depends_value="block",
         help="Length of each block when the scheme is block. Type auto to set it from "
-        "the lag-1 autocorrelation, or a positive integer.",
+        "a 95% upper bound on the average lag-1 autocorrelation of the two windows, "
+        "each after its own mean is removed. When that bound is at least 0.8 the "
+        "length is at least 16. Or type a positive integer. A length that leaves "
+        "fewer than 8 blocks logs a warning to raise the test window.",
     ),
 ]
 
@@ -1229,7 +1245,10 @@ _STAGES: list[FieldSpec] = [
         group="Uncertainty",
         depends_on="uncertainty.enabled",
         depends_value=True,
-        help="'robustness' and/or 'bootstrap'.",
+        help="'robustness', 'bootstrap', and/or 'profile'. "
+        "The default is robustness and profile. "
+        "'profile' is a Hansen likelihood-ratio band on the mapped search frame "
+        "and can leave out the baseline break.",
     ),
     _spec(
         "uncertainty.level",
@@ -1285,7 +1304,8 @@ _STAGES: list[FieldSpec] = [
         depends_on="uncertainty.enabled",
         depends_value=True,
         help="Within regime resamples inside each detected regime and keeps those "
-        "regimes in order. Circular resamples the whole series and can wrap "
+        "regimes in order, so every replicate contains the baseline break by "
+        "construction. Circular resamples the whole series and can wrap "
         "across the ends.",
     ),
     # Export / events
