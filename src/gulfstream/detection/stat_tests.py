@@ -535,6 +535,8 @@ def _normalise_scheme(scheme: str | PermutationScheme) -> PermutationScheme:
         return PermutationScheme.IID
     if text == PermutationScheme.BLOCK:
         return PermutationScheme.BLOCK
+    if text == PermutationScheme.AR1:
+        return PermutationScheme.AR1
     raise ValueError(f"Unknown permutation scheme {scheme!r}")
 
 
@@ -593,6 +595,38 @@ def _rebuilt_split(order: np.ndarray, n_left: int) -> bool:
     if np.array_equal(left, np.arange(n_left)):
         return True
     return np.array_equal(left, np.arange(n_left, order.size))
+
+
+def _ar1_bootstrap(
+    pooled: np.ndarray, n_left: int, rng: np.random.Generator
+) -> np.ndarray:
+    """Draw a stationary Gaussian AR(1) null with ``pooled``'s shape.
+
+    Per column, ``rho`` is the 95% upper bound of :func:`_window_lag1` averaged
+    over the two windows (each demeaned, so a mean shift is not persistence),
+    clipped to ``[0, 0.99]``. The marginal sd is that of the window-demeaned
+    rows. The draw has mean 0 and no break; a translation-invariant statistic
+    does not see the level.
+    """
+    n, k = pooled.shape[0], pooled.shape[1] if pooled.ndim == 2 else 1
+    cols = pooled.reshape(n, k)
+    split = min(max(int(n_left), 0), n)
+    rho = np.empty(k)
+    sd = np.empty(k)
+    for j in range(k):
+        left, right = cols[:split, j], cols[split:, j]
+        r_l, r_r = _window_lag1(left), _window_lag1(right)
+        se_l, se_r = _lag1_standard_error(left, r_l), _lag1_standard_error(right, r_r)
+        bound = 0.5 * (r_l + r_r) + _RHO_UPPER_Z * 0.5 * math.hypot(se_l, se_r)
+        rho[j] = min(0.99, max(0.0, bound))
+        sd[j] = float(cols[:, j].std())
+    noise = rng.standard_normal((n, k)) * sd * np.sqrt(1.0 - rho * rho)
+    noise[0] = rng.standard_normal(k) * sd
+    out = np.empty((n, k))
+    out[0] = noise[0]
+    for t in range(1, n):
+        out[t] = rho * out[t - 1] + noise[t]
+    return out.reshape(pooled.shape)
 
 
 def _circular_block_permute(
@@ -663,7 +697,9 @@ def _permutation_test(
     n_x = len(x)
     count = 0
     rng = np.random.default_rng(0)
-    block_mode = _normalise_scheme(scheme) is PermutationScheme.BLOCK
+    scheme = _normalise_scheme(scheme)
+    block_mode = scheme is PermutationScheme.BLOCK
+    ar1_mode = scheme is PermutationScheme.AR1
     if block_mode:
         # Each replicate cuts the original temporal order, not the previous draw.
         source = pooled.copy()
@@ -673,7 +709,9 @@ def _permutation_test(
         source = pooled
         length = 1
     for _ in range(n_permutations):
-        if block_mode:
+        if ar1_mode:
+            sample = _ar1_bootstrap(pooled, n_x, rng)
+        elif block_mode:
             sample = _circular_block_permute(source, length, rng, n_x)
         else:
             rng.shuffle(source)

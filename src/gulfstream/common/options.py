@@ -52,6 +52,7 @@ class PermutationScheme(StrEnum):
 
     IID = "iid"
     BLOCK = "block"
+    AR1 = "ar1"
 
 
 class OnFewBlocks(StrEnum):

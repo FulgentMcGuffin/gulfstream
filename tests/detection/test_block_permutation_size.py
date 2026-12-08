@@ -134,7 +134,14 @@ def test_widen_enlarges_pooled_sample_to_eight_blocks(
 
 
 def _few_blocks_rate(
-    on_few: str, shift: float, n_seeds: int, *, rho: float = 0.95, n: int = 412
+    on_few: str,
+    shift: float,
+    n_seeds: int,
+    *,
+    rho: float = 0.95,
+    n: int = 412,
+    scheme: str = "block",
+    first_seed: int = 0,
 ) -> float:
     """Share of one-column AR(1) series accepted at the midpoint."""
     params = {
@@ -143,13 +150,13 @@ def _few_blocks_rate(
         "window": {"window": _WINDOW},
         "significance_level": _ALPHA,
         "permutation": {
-            "scheme": "block",
+            "scheme": scheme,
             "block_length": "auto",
             "on_few_blocks": on_few,
         },
     }
     hits = 0
-    for seed in range(n_seeds):
+    for seed in range(first_seed, first_seed + n_seeds):
         values = _ar1(seed, rho, n)
         values[n // 2 :] += shift
         hits += int(run_breakpoint_test(_frame(values), n // 2, params)[2])
@@ -169,3 +176,27 @@ def test_widen_holds_size_on_persistent_ar1() -> None:
     print("few-blocks null", rates, "acceptance at 1.0 sigma", powers)
     assert rates["widen"] <= 0.12, rates
     assert powers["widen"] >= 0.5 * powers["warn"], powers
+
+
+@pytest.mark.slow
+def test_ar1_scheme_holds_size_on_persistent_ar1() -> None:
+    """AR(1) rho 0.95, no break, held-out seeds 300-599: at most 10 % rejected.
+
+    Measured 0.063 (``widen`` block null: 0.143 on the same seeds). Power is
+    lower: 0.18 at a 1.0 sigma shift, 0.52 at 2.0 sigma.
+    """
+    rate = _few_blocks_rate("warn", 0.0, 300, scheme="ar1", first_seed=300)
+    power = _few_blocks_rate("warn", 2.0, 60, scheme="ar1")
+    print("ar1 null", rate, "acceptance at 2.0 sigma", power)
+    assert rate <= 0.10, rate
+    assert power >= 0.4, power
+
+
+def test_ar1_bootstrap_matches_shape_and_persistence() -> None:
+    from gulfstream.detection.stat_tests import _ar1_bootstrap
+
+    pooled = _ar1(0, 0.8, 4000).reshape(-1, 1)
+    draw = _ar1_bootstrap(pooled, 2000, np.random.default_rng(1))
+    assert draw.shape == pooled.shape
+    lag1 = float(np.corrcoef(draw[:-1, 0], draw[1:, 0])[0, 1])
+    assert 0.7 < lag1 < 0.95
