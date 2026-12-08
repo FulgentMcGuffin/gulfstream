@@ -16,16 +16,24 @@ from gulfstream.detection.stat_tests import (
 
 def test_auto_block_length_uses_lag1_and_clips() -> None:
     column = np.random.default_rng(0).normal(size=80)
-    rho = _lag1_autocorr(column)
+    n_left = 40
+
+    def side_rho(window: np.ndarray) -> float:
+        rho = _lag1_autocorr(window - window.mean())
+        return min(1.0, max(-1.0, rho + (1.0 + 3.0 * rho) / window.size))
+
+    rho = 0.5 * (side_rho(column[:n_left]) + side_rho(column[n_left:]))
     expected = int(min(80 // 4, max(1, math.ceil((1.0 + rho) / (1.0 - rho)))))
-    assert _auto_block_length(column.reshape(-1, 1)) == expected
-    np.testing.assert_allclose(rho, np.corrcoef(column[:-1], column[1:])[0, 1])
+    assert _auto_block_length(column.reshape(-1, 1), n_left) == expected
+    np.testing.assert_allclose(
+        _lag1_autocorr(column), np.corrcoef(column[:-1], column[1:])[0, 1]
+    )
 
     trending = np.linspace(0.0, 1.0, 80)
     assert _lag1_autocorr(trending) > 0.99
-    assert _auto_block_length(trending.reshape(-1, 1)) == 20
+    assert _auto_block_length(trending.reshape(-1, 1), n_left) == 20
 
-    assert _auto_block_length(np.zeros((40, 2))) == 1
+    assert _auto_block_length(np.zeros((40, 2)), 20) == 1
 
 
 def _rotated_blocks(n: int, length: int, offset: int) -> list[tuple[float, ...]]:

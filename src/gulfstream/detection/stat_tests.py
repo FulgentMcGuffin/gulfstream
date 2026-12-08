@@ -337,31 +337,58 @@ def _lag1_autocorr(column: np.ndarray) -> float:
     return min(1.0, max(-1.0, rho))
 
 
-def _auto_block_length(pooled: np.ndarray) -> int:
+def _window_lag1(column: np.ndarray) -> float:
+    """Lag-1 autocorrelation of one window after subtracting its own mean.
+
+    A constant level does not enter ``rho``. The Pearson estimate on a short
+    window is biased down by about ``(1 + 3 rho) / n`` for an AR(1) (Kendall
+    1954); that correction is added so two half-samples are not shorter blocks
+    than the same series estimated in one piece. Fewer than two rows returns 0.
+    """
+    series = np.asarray(column, dtype=float).reshape(-1)
+    n = int(series.size)
+    if n < 2:
+        return 0.0
+    centered = series - float(series.mean())
+    if float(centered @ centered) == 0.0:
+        return 0.0
+    rho = _lag1_autocorr(centered)
+    corrected = rho + (1.0 + 3.0 * rho) / n
+    if not math.isfinite(corrected):
+        return 0.0
+    return min(1.0, max(-1.0, corrected))
+
+
+def _auto_block_length(pooled: np.ndarray, n_left: int) -> int:
     """``L = ceil((1 + rho) / (1 - rho))``, clipped to ``[1, n/4]``.
 
-    ``rho`` is the lag-1 autocorrelation of the first pooled column. ``L`` is the
-    integrated autocorrelation time of an AR(1): long enough that a block
-    permutation null is not too narrow on persistent series. ``rho >= 1`` uses
-    the upper clip.
+    ``rho`` is the average lag-1 autocorrelation of the first column on the
+    left window ``[:n_left]`` and the right window ``[n_left:]``, each after
+    subtracting its own mean. A mean shift at the split therefore does not
+    count as persistence. ``L`` is the integrated autocorrelation time of an
+    AR(1). ``rho >= 1`` uses the upper clip.
     """
     n = int(pooled.shape[0])
     upper = max(1, n // 4)
     column = pooled[:, 0] if pooled.ndim == 2 and pooled.shape[1] else pooled
-    rho = _lag1_autocorr(column)
+    column = np.asarray(column, dtype=float).reshape(-1)
+    split = min(max(int(n_left), 0), column.size)
+    rho = 0.5 * (_window_lag1(column[:split]) + _window_lag1(column[split:]))
     if rho >= 1.0:
         return upper
     length = math.ceil((1.0 + rho) / (1.0 - rho))
     return int(min(upper, max(1, length)))
 
 
-def _resolve_block_length(pooled: np.ndarray, block_length: int | str) -> int:
+def _resolve_block_length(
+    pooled: np.ndarray, block_length: int | str, n_left: int
+) -> int:
     """Return a block length in ``[1, n]``. ``"auto"`` uses :func:`_auto_block_length`."""
     n = int(pooled.shape[0])
     if isinstance(block_length, str):
         text = block_length.strip().lower()
         if text in {"", "auto"}:
-            return _auto_block_length(pooled)
+            return _auto_block_length(pooled, n_left)
         if text.isdigit():
             block_length = int(text)
         else:
@@ -432,8 +459,9 @@ def _permutation_test(
     the historical null. ``scheme="block"`` rotates ``[left; right]`` by a
     fresh offset in ``[0, L)``, cuts that rotation into consecutive blocks of
     length ``L``, and shuffles those blocks before splitting at ``n_left``.
-    ``block_length="auto"`` sets ``L = ceil((1 + rho) / (1 - rho))`` from the
-    lag-1 autocorrelation of the first pooled column, clipped to ``[1, n/4]``.
+    ``block_length="auto"`` sets ``L = ceil((1 + rho) / (1 - rho))``, clipped
+    to ``[1, n/4]``. ``rho`` is the average lag-1 autocorrelation of the first
+    column on each side of ``n_left``, after that side's mean is removed.
     """
     stat = statistic(x, y, gamma)
     pooled = np.vstack([x, y])
@@ -444,7 +472,7 @@ def _permutation_test(
     if block_mode:
         # Each replicate cuts the original temporal order, not the previous draw.
         source = pooled.copy()
-        length = _resolve_block_length(source, block_length)
+        length = _resolve_block_length(source, block_length, n_x)
     else:
         source = pooled
         length = 1

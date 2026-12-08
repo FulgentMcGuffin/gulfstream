@@ -708,7 +708,7 @@ setting. The default `iid` scheme keeps the historical row shuffle.
 | Field | Default | Values |
 | ----- | ------- | ------ |
 | `scheme` | `iid` | `iid` (independent rows) or `block` (circular blocks) |
-| `block_length` | `auto` | positive integer, or `auto` (`ceil((1 + rho) / (1 - rho))`, the AR(1) integrated autocorrelation time, clipped to `[1, n/4]`) |
+| `block_length` | `auto` | positive integer, or `auto` (`ceil((1 + rho) / (1 - rho))`, the AR(1) integrated autocorrelation time, clipped to `[1, n/4]`; `rho` is the average of the two windows' lag-1 autocorrelations after each is demeaned and bias-corrected) |
 
 `test.n_permutations` (default `null`) is the reshuffle count. `null` means 50,
 or 100 for `mmd_perm`, raised to `max(default, ceil(2 / alpha) - 1)` so
@@ -761,7 +761,7 @@ test:
 
 These limits are discussed in `Gulfstream-Manual.pdf`, Chapter 18, and in the manual sections cited below. The config fields that address them are documented in the permutation and multiple-testing sections above.
 
-**Autocorrelation** (manual §8.6). The default `test.permutation.scheme: iid` shuffles rows. On a persistent series that shuffle breaks the dependence, so a permutation test can reject a true null. `scheme: block` with `block_length: auto` uses circular blocks of length `ceil((1 + rho) / (1 - rho))`, clipped to `[1, n/4]`, where `rho` is the lag-1 autocorrelation of the first pooled column. Each replicate rotates the pooled rows by a fresh offset in `[0, L)` before the cut, so the block edges do not stay lined up with the split. Hotelling T² and KS-PCA do not use this null.
+**Autocorrelation** (manual §8.6). The default `test.permutation.scheme: iid` shuffles rows. On a persistent series that shuffle breaks the dependence, so a permutation test can reject a true null. `scheme: block` with `block_length: auto` uses circular blocks of length `ceil((1 + rho) / (1 - rho))`, clipped to `[1, n/4]`, where `rho` is the average lag-1 autocorrelation of the first column on each side of the split, after that side's mean is removed and the AR(1) lag-1 bias `(1 + 3 rho) / n` is added on that window. A mean shift at the split does not count as persistence. Each replicate rotates the pooled rows by a fresh offset in `[0, L)` before the cut, so the block edges do not stay lined up with the split. Hotelling T² and KS-PCA do not use this null.
 
 **Selection bias** (manual §8.6). `find_and_test_bkpts` nominates the search's own best split and tests that split on the same rows. `test.multiple_testing: bh` (Benjamini–Hochberg via `fdr_control_breakpoints`) only filters that list: a candidate the search did not already accept is not promoted, and BH does not remove the bias from testing the chosen split. Sample splitting is not implemented. The default `none` keeps each candidate's own decision.
 
