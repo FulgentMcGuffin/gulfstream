@@ -1,8 +1,11 @@
 # Recommended starting point for persistent inputs such as yield levels.
 # default_core.yaml, with a circular block permutation null, Benjamini–Hochberg
-# across candidates, and a window of 80. When the lag-1 bound is at least 0.8
-# the auto block length is at least 16, so two windows of 80 still leave at
-# least 8 blocks (ceil(160 / 16) = 10).
+# across candidates, and a window of 80. num_samples matches that window:
+# the test keeps at most num_samples rows on each side, so 40 was clipping
+# the pool to 80 rows (4–7 blocks). Two sides of 80 are a 160-row pool.
+# When the lag-1 bound is at least 0.8 the auto block length is at least 16,
+# and ceil(160 / 16) = 10 blocks. min_regime_length 40 drops a short tail
+# that the default 20 still kept on the AR(1) null.
 algo:
   random_state: [42]
   dimred: [pca]
@@ -22,7 +25,7 @@ algo:
     - kernel: rbf
       gamma_method: median
   post_processing_method: [majority_voting]
-  min_regime_length: [20]
+  min_regime_length: [40]
   include_last_regime: [false]
 
 test:
@@ -35,7 +38,7 @@ test:
       window: 80
   sample_size:
     - method: user_specified
-      num_samples: 40
+      num_samples: 80
   significance_level: [0.05]
   permutation:
     scheme: block

@@ -50,14 +50,26 @@ def _breakpoints(params: dict, seed: int, *, shift: float = 0.0) -> list[int]:
     return list(run_single_segmentation(frame, params).bkpts)
 
 
+def test_calibrated_yaml_samples_the_full_window() -> None:
+    """Each side keeps 80 rows, and regimes shorter than 40 are dropped."""
+    params = _params("graph1_calibrated.yaml")
+    assert params["test"]["window"] == [{"method": "user_specified", "window": 80}]
+    assert params["test"]["sample_size"] == [
+        {"method": "user_specified", "num_samples": 80}
+    ]
+    assert params["algo"]["min_regime_length"] == [40]
+
+
 @pytest.mark.slow
 def test_calibrated_yaml_false_break_rate_and_shift_power() -> None:
-    """Calibrated detection flags fewer null series than ``default_core``.
+    """Calibrated detection stays under the AR(1) false-break bar.
 
-    ρ 0.7, 600 × 2, ``default_rng`` seeds 0–19 with no break: ``default_core``
-    flags 18/20 and ``graph1_calibrated`` flags 9/20. The plan bar of at most
-    3/20 is not met (follow-up 9.6). Seeds 0–9 with both columns ``+= 1.5``
-    from row 300: 10/10 calibrated runs have a break within 20 rows of 300.
+    ρ 0.7, 600 × 2, ``default_rng`` seeds 0–19 with no break. ``default_core``
+    flags more series than ``graph1_calibrated``, and the calibrated config
+    flags at most 3 of 20. Seeds 0–9 with both columns ``+= 1.5`` from row
+    300: at least 7 of 10 calibrated runs have a break within 20 rows of 300.
+    Measured with ``num_samples`` 80 and ``min_regime_length`` 40: null 3/20
+    (seeds 4, 7, 12), power 9/10.
     """
     core = _params("default_core.yaml")
     calibrated = _params("graph1_calibrated.yaml")
@@ -70,6 +82,6 @@ def test_calibrated_yaml_false_break_rate_and_shift_power() -> None:
         )
         for seed in range(10)
     )
-    assert (core_flags, calibrated_flags, power) == (18, 9, 10)
+    assert calibrated_flags <= 3
     assert calibrated_flags < core_flags
     assert power >= 7
