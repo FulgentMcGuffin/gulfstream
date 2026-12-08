@@ -86,3 +86,34 @@ def test_calibrated_yaml_false_break_rate_and_shift_power() -> None:
     assert calibrated_flags <= 3
     assert calibrated_flags < core_flags
     assert power >= 7
+
+
+@pytest.mark.slow
+@pytest.mark.xfail(
+    strict=True,
+    reason="plan 10.1b: measured 7/40 false breaks (bar 4); bar not loosened",
+)
+def test_calibrated_yaml_held_out_false_break_rate_and_power() -> None:
+    """Held-out bar: seeds no config was tuned on.
+
+    ρ 0.7, 600 × 2. Seeds 100–139 with no break: calibrated flags at most 4
+    of 40, and fewer than ``default_core``. Seeds 100–114 with both columns
+    ``+= 1.5`` from row 300: at least 10 of 15 calibrated runs have a break
+    within 20 rows of 300.
+    """
+    core = _params("default_core.yaml")
+    calibrated = _params("graph1_calibrated.yaml")
+    null_seeds = range(100, 140)
+    core_flags = sum(bool(_breakpoints(core, s)) for s in null_seeds)
+    calibrated_flags = sum(bool(_breakpoints(calibrated, s)) for s in null_seeds)
+    power = sum(
+        any(
+            abs(b - _SHIFT_AT) <= 20
+            for b in _breakpoints(calibrated, s, shift=_SHIFT)
+        )
+        for s in range(100, 115)
+    )
+    print(f"held-out: core {core_flags}/40, calibrated {calibrated_flags}/40, power {power}/15")
+    assert calibrated_flags <= 4
+    assert calibrated_flags < core_flags
+    assert power >= 10
