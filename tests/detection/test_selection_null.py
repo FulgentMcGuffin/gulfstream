@@ -67,3 +67,33 @@ def test_search_null_is_no_smaller_and_keeps_a_clear_break() -> None:
         if b in search.stats:
             assert search.stats[b][0] == stat
     assert any(abs(b - 100) <= 20 for b in _run("search", 3.0).bkpts)
+
+
+def _slow_case(selection_null: str) -> dict:
+    case = _case(selection_null, n_permutations=49)
+    case["algo"]["ruptures_kernel_params"] = {"kernel": "linear"}
+    return case
+
+
+def _breaks(seed: int, selection_null: str, shift: float = 0.0) -> list[int]:
+    values = np.random.default_rng(seed).normal(size=(600, 2))
+    values[300:] += shift
+    frame = from_numpy(values, columns=["f0", "f1"])
+    dates = [str(i) for i in range(600)]
+    return find_and_test_bkpts(frame, [frame], _slow_case(selection_null), dates).bkpts
+
+
+@pytest.mark.slow
+def test_search_null_false_break_rate() -> None:
+    """Measured: none 16/100, search 4/100 (seeds 200-299)."""
+    assert sum(bool(_breaks(s, "search")) for s in range(200, 300)) <= 8
+
+
+@pytest.mark.slow
+@pytest.mark.xfail(strict=True, reason="plan 10.2a: measured power 14/20 < 16")
+def test_search_null_power_at_one_sigma() -> None:
+    hits = sum(
+        any(abs(b - 300) <= 20 for b in _breaks(s, "search", 1.0))
+        for s in range(300, 320)
+    )
+    assert hits >= 16
