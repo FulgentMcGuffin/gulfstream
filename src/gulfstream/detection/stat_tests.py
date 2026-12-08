@@ -403,6 +403,41 @@ def _lag1_standard_error(column: np.ndarray, rho: float) -> float:
     return math.sqrt(max(0.0, 1.0 - rho * rho) / n)
 
 
+def _rho_upper_bound(pooled: np.ndarray, n_left: int) -> float:
+    """One-sided 95% upper bound on the mean lag-1 autocorrelation of column 0.
+
+    Each side of ``n_left`` is demeaned on its own, so a mean shift at the
+    split does not count as persistence. Capped at 1.
+    """
+    column = pooled[:, 0] if pooled.ndim == 2 and pooled.shape[1] else pooled
+    column = np.asarray(column, dtype=float).reshape(-1)
+    split = min(max(int(n_left), 0), column.size)
+    left, right = column[:split], column[split:]
+    rho_left, rho_right = _window_lag1(left), _window_lag1(right)
+    rho = 0.5 * (rho_left + rho_right)
+    se = 0.5 * math.hypot(
+        _lag1_standard_error(left, rho_left), _lag1_standard_error(right, rho_right)
+    )
+    return min(1.0, rho + _RHO_UPPER_Z * se) if math.isfinite(se) else rho
+
+
+def _bias_bounded_block_length(
+    pooled: np.ndarray, n_left: int, max_bias: float = 0.3
+) -> int:
+    """Block length whose circular-block variance bias is at most ``max_bias``.
+
+    For an AR(1) the block null understates the variance of a window mean by
+    ``2 rho / (1 - rho^2) / L`` (the lag-weighted autocovariance over the
+    long-run variance, divided by ``L``). ``L = ceil(that ratio / max_bias)``,
+    never below :func:`_auto_block_length`, clipped to ``[1, n/4]``. ``rho``
+    is the bound of :func:`_rho_upper_bound`, clipped to ``[0, 0.98]``.
+    """
+    n = int(pooled.shape[0])
+    rho = min(0.98, max(0.0, _rho_upper_bound(pooled, n_left)))
+    wanted = math.ceil(2.0 * rho / (1.0 - rho * rho) / max_bias)
+    return int(min(max(1, n // 4), max(_auto_block_length(pooled, n_left), wanted)))
+
+
 def _auto_block_length(pooled: np.ndarray, n_left: int) -> int:
     """``L = ceil((1 + rho) / (1 - rho))``, clipped to ``[1, n/4]``.
 

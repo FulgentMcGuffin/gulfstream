@@ -89,10 +89,6 @@ def test_calibrated_yaml_false_break_rate_and_shift_power() -> None:
 
 
 @pytest.mark.slow
-@pytest.mark.xfail(
-    strict=True,
-    reason="plan 10.1b: measured 7/40 false breaks (bar 4); bar not loosened",
-)
 def test_calibrated_yaml_held_out_false_break_rate_and_power() -> None:
     """Held-out bar: seeds no config was tuned on.
 

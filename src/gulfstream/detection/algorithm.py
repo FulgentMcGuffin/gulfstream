@@ -391,6 +391,9 @@ def _search_and_test_frames(
     return search, head
 
 
+_SELECTION_MAX_BIAS = 0.3  # variance bias allowed in the replicate block null
+
+
 def _selection_null_pvalue(
     stat_obs: float,
     *,
@@ -404,7 +407,8 @@ def _selection_null_pvalue(
     """Max-statistic p-value for the split the search chose, and replicate seconds.
 
     Each replicate permutes the rows of the whole segment (``test.permutation``
-    scheme, block length resolved on the observed segment), re-runs the
+    scheme; an ``auto`` block length is the bias-bounded length of the observed
+    segment, see ``_bias_bounded_block_length``), re-runs the
     one-break search on the permuted search frame, and computes the test
     statistic at that replicate's own best split with the same lag, window and
     sample rules. The p-value is ``(1 + #{S_rep >= S_obs}) / (N + 1)``.
@@ -422,13 +426,16 @@ def _selection_null_pvalue(
     search_np = frames.to_numpy(search_segment)
     n = search_np.shape[0]
     block = st._normalise_scheme(perm["scheme"]) is st.PermutationScheme.BLOCK
-    length = (
-        st._resolve_block_length(
-            frames.to_numpy(test_segment), perm["block_length"], local_bkpt
+    length = 1
+    if block:
+        pooled = frames.to_numpy(test_segment)
+        setting = perm["block_length"]
+        auto = isinstance(setting, str) and setting.strip().lower() in {"", "auto"}
+        length = (
+            st._bias_bounded_block_length(pooled, local_bkpt, _SELECTION_MAX_BIAS)
+            if auto
+            else st._resolve_block_length(pooled, setting, local_bkpt)
         )
-        if block
-        else 1
-    )
     # A split nearer an edge than the test window gets clipped samples and an
     # inflated statistic. Compare a full-window observed split only with
     # full-window replicate splits; a clipped one keeps the edge-eligible null.

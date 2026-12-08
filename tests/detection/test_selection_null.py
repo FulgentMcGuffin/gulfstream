@@ -96,3 +96,17 @@ def test_search_null_power_at_one_sigma() -> None:
         for s in range(300, 320)
     )
     assert hits >= 16
+
+
+def test_bias_bounded_block_length_grows_with_persistence() -> None:
+    """Selection-null auto length: 1 for white noise, above ``auto`` at ρ 0.7."""
+    from gulfstream.detection import stat_tests as st
+
+    rng = np.random.default_rng(0)
+    white = rng.normal(size=(600, 1))
+    ar = np.empty((600, 1))
+    ar[0] = 0.0
+    for i in range(1, 600):
+        ar[i] = 0.7 * ar[i - 1] + 0.7 * rng.normal()
+    assert st._bias_bounded_block_length(white, 300) <= 3
+    assert st._bias_bounded_block_length(ar, 300) > st._auto_block_length(ar, 300)
