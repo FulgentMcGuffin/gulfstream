@@ -16,6 +16,7 @@ from gulfstream.detection.stat_tests import (
     _circular_block_permute,
     _lag1_autocorr,
     _permutation_test,
+    run_mmd_test,
 )
 from gulfstream.detection.stat_tests import test_breakpoint as run_breakpoint_test
 
@@ -93,7 +94,8 @@ def test_block_scheme_splits_at_n_left_and_uses_auto_length() -> None:
         block_length="auto",
     )
     # Observed statistic, then one row per replicate. rho of 0..9 is 1, so L = n/4 = 2.
-    # Each replicate draws its own offset before the block shuffle.
+    # Each replicate draws its own offset before the block shuffle. None of these
+    # six draws rebuilds the original windows, so no redraw is consumed.
     assert len(seen) == 7
     length = 2
     probe = np.random.default_rng(0)
@@ -271,3 +273,25 @@ def test_hotelling_ignores_a_short_block_length(
     with caplog.at_level(logging.WARNING, logger="gulfstream.detection.stat_tests"):
         run_breakpoint_test(frame, 12, params)
     assert caplog.records == []
+
+
+@pytest.mark.slow
+def test_block_mmd_accepts_a_large_shift_at_every_fixed_length() -> None:
+    """Acceptance at α = 0.05 stays at least 0.9 for every block length 1..20.
+
+    Forty trials of two 40×3 N(0, 1) windows, right window shifted by +5,
+    drawn from ``default_rng(0)``. Replicates that rebuild either original
+    window are redrawn, including the length-20 atom (four blocks on the split).
+    """
+    rng = np.random.default_rng(0)
+    trials = []
+    for _ in range(40):
+        left = rng.normal(size=(40, 3))
+        right = rng.normal(size=(40, 3)) + 5.0
+        trials.append((left, right))
+    for length in range(1, 21):
+        accepted = sum(
+            int(run_mmd_test(left, right, scheme="block", block_length=length)[2])
+            for left, right in trials
+        )
+        assert accepted / len(trials) >= 0.9, (length, accepted, len(trials))

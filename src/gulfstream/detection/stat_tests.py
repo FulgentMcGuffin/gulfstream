@@ -54,6 +54,7 @@ _warned_permutation_floors: set[tuple[str, int, float]] = set()
 # One warning per (test, block length). Fewer than this many blocks in the
 # pooled sample leaves the block null with little power.
 _MIN_BLOCKS = 8
+_BLOCK_REDRAW_CAP = 32
 _warned_few_blocks: set[tuple[str, int]] = set()
 
 DEFAULT_STATS = {choice: (0.0, 1.0) for choice in StatTest}
@@ -456,29 +457,62 @@ def _warn_few_blocks(test_name: str, n: int, length: int) -> None:
     )
 
 
+def _block_index_order(n: int, length: int, rng: np.random.Generator) -> np.ndarray:
+    """Row order after one circular block shuffle of ``n`` positions.
+
+    ``r`` is drawn in ``[0, length)``. The identity ``0 .. n-1`` is rotated by
+    ``r`` and cut into contiguous blocks. A short tail is its own block.
+    """
+    offset = int(rng.integers(0, length))
+    rotated = np.roll(np.arange(n), offset)
+    blocks = [rotated[start : start + length] for start in range(0, n, length)]
+    order = rng.permutation(len(blocks))
+    return np.concatenate([blocks[int(i)] for i in order])
+
+
+def _rebuilt_split(order: np.ndarray, n_left: int) -> bool:
+    """True when the left side is exactly one of the two original windows."""
+    left = np.sort(order[:n_left])
+    if left.size != n_left:
+        return False
+    if np.array_equal(left, np.arange(n_left)):
+        return True
+    return np.array_equal(left, np.arange(n_left, order.size))
+
+
 def _circular_block_permute(
     pooled: np.ndarray,
     length: int,
     rng: np.random.Generator,
+    n_left: int | None = None,
 ) -> np.ndarray:
     """Shuffle consecutive blocks of a random rotation of ``pooled``.
 
     ``r`` is drawn in ``[0, length)`` from ``rng`` and the rows are rotated by
     ``r`` (``np.roll``) before the cut, so block edges do not stay aligned with
-    the caller's split at ``n_left``. Blocks of the rotated frame do not
-    overlap. When ``length`` does not divide ``n``, the tail (``n % length``
-    rows) is its own block, so every row is used once. Row order inside a block
-    is unchanged.
+    the caller's split. Blocks do not overlap. When ``length`` does not divide
+    ``n``, the tail (``n % length`` rows) is its own block, so every row is
+    used once. Row order inside a block is unchanged.
+
+    When ``n_left`` is set, a draw whose left-hand rows are exactly the
+    original left window, or exactly the original right window, is discarded
+    and drawn again. That arrangement is the aligned-offset atom: the mean
+    shift is still intact, the statistic ties the observation, and power
+    collapses once several replicates land on it. At most ``_BLOCK_REDRAW_CAP``
+    redraws are tried.
     """
     n = int(pooled.shape[0])
     if n == 0:
         return pooled.copy()
     length = max(1, min(int(length), n))
-    offset = int(rng.integers(0, length))
-    rotated = np.roll(pooled, offset, axis=0)
-    blocks = [rotated[start : start + length] for start in range(0, n, length)]
-    order = rng.permutation(len(blocks))
-    return np.vstack([blocks[int(i)] for i in order])
+    order = _block_index_order(n, length, rng)
+    if n_left is not None and 0 < int(n_left) < n:
+        split = int(n_left)
+        for _ in range(_BLOCK_REDRAW_CAP):
+            if not _rebuilt_split(order, split):
+                break
+            order = _block_index_order(n, length, rng)
+    return pooled[order]
 
 
 def _permutation_test(
@@ -499,6 +533,8 @@ def _permutation_test(
     the historical null. ``scheme="block"`` rotates ``[left; right]`` by a
     fresh offset in ``[0, L)``, cuts that rotation into consecutive blocks of
     length ``L``, and shuffles those blocks before splitting at ``n_left``.
+    A replicate that puts exactly one original window on the left is drawn
+    again, so an aligned offset cannot keep a mean shift intact.
     ``block_length="auto"`` sets ``L = ceil((1 + rho) / (1 - rho))``, clipped
     to ``[1, n/4]``. ``rho`` is the average lag-1 autocorrelation of the first
     column on each side of ``n_left``, after that side's mean is removed.
@@ -521,7 +557,7 @@ def _permutation_test(
         length = 1
     for _ in range(n_permutations):
         if block_mode:
-            sample = _circular_block_permute(source, length, rng)
+            sample = _circular_block_permute(source, length, rng, n_x)
         else:
             rng.shuffle(source)
             sample = source
