@@ -3,6 +3,7 @@
 The distance and tree matrices are similarity heuristics (manual §15.5).
 A classical backend also gets an empirical matrix from ``state_labels``.
 """
+
 from __future__ import annotations
 
 import logging
@@ -101,9 +102,7 @@ def empirical_transition_probabilities(state_labels: list[int]) -> pl.DataFrame:
     np.add.at(counts, (left, right), 1.0)
     row_sums = counts.sum(axis=1, keepdims=True)
     empty = row_sums[:, 0] == 0.0
-    probs = np.divide(
-        counts, row_sums, out=np.zeros_like(counts), where=row_sums > 0.0
-    )
+    probs = np.divide(counts, row_sums, out=np.zeros_like(counts), where=row_sums > 0.0)
     if empty.any():
         idx = np.flatnonzero(empty)
         probs[idx, idx] = 1.0
@@ -184,7 +183,9 @@ def _draw_transition(
     path = None
     if img_dir:
         os.makedirs(img_dir, exist_ok=True)
-        path = os.path.join(img_dir, utils.img_gallery_filename(gallery_key).lstrip("/"))
+        path = os.path.join(
+            img_dir, utils.img_gallery_filename(gallery_key).lstrip("/")
+        )
     plotting.emit_ggplot(
         plot, path=path, mode=mode, width=6, height=5, log_label="transition matrix"
     )

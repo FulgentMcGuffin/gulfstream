@@ -1,4 +1,5 @@
 """TFT model-based dimred (delegates to detectors.tft)."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -7,8 +8,8 @@ from sklearn.decomposition import PCA
 
 from gulfstream.common.options import DimredMethod
 from gulfstream.common.results import DimredResults
-from gulfstream.dimred.model_based._common import _as_frame
 from gulfstream.detectors import tft as tft_mod
+from gulfstream.dimred.model_based._common import _as_frame
 
 
 def _attention_to_matrix(attn: dict, n_times: int) -> np.ndarray:
@@ -20,7 +21,9 @@ def _attention_to_matrix(attn: dict, n_times: int) -> np.ndarray:
             if 0 <= t_i < n_times:
                 buckets.setdefault(t_i, []).append(np.asarray(vec, dtype=float).ravel())
     if not buckets:
-        raise ValueError("TFT produced no attention vectors; check encoder/data length.")
+        raise ValueError(
+            "TFT produced no attention vectors; check encoder/data length."
+        )
     dim = next(iter(next(iter(buckets.values())))).shape[0]
     out = np.full((n_times, dim), np.nan, dtype=float)
     for t, vecs in buckets.items():

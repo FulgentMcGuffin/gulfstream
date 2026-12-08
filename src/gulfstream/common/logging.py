@@ -1,4 +1,5 @@
 """Logging context manager for pipeline runs."""
+
 from __future__ import annotations
 
 import logging
@@ -28,8 +29,11 @@ class LoggingContext:
         root.setLevel(getattr(logging, self.log_level, logging.INFO))
         root.addHandler(handler)
         # Also ensure a console handler exists.
-        if not any(isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)
-                    for h in root.handlers):
+        if not any(
+            isinstance(h, logging.StreamHandler)
+            and not isinstance(h, logging.FileHandler)
+            for h in root.handlers
+        ):
             console = logging.StreamHandler()
             console.setFormatter(
                 logging.Formatter("%(levelname)s [%(name)s] %(message)s")

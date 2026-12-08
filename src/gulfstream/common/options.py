@@ -4,6 +4,7 @@ Single source of truth for every string-valued option that appears in YAML
 configs. All enums are ``StrEnum`` so existing YAML string values keep working
 unchanged, and enum members compare equal to their string values.
 """
+
 from __future__ import annotations
 
 from enum import StrEnum
@@ -51,6 +52,13 @@ class PermutationScheme(StrEnum):
 
     IID = "iid"
     BLOCK = "block"
+
+
+class OnFewBlocks(StrEnum):
+    """Reaction to a block null with too few blocks (``test.permutation.on_few_blocks``)."""
+
+    WARN = "warn"
+    WIDEN = "widen"
 
 
 class MultipleTesting(StrEnum):

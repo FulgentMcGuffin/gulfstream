@@ -54,9 +54,7 @@ def test_rff_gamma_passed_to_ruptures_matches_mapped_median(monkeypatch) -> None
         seen.append(dict(kernel_params))
         return []
 
-    monkeypatch.setattr(
-        "gulfstream.detection.algorithm.candidate_breakpoints", _spy
-    )
+    monkeypatch.setattr("gulfstream.detection.algorithm.candidate_breakpoints", _spy)
     case = {
         "test": {
             "choice": "hotelling_t2",
@@ -77,7 +75,11 @@ def test_rff_gamma_passed_to_ruptures_matches_mapped_median(monkeypatch) -> None
     resolved = next(
         kernel_ruptures_generator(
             [mapped],
-            {"algo": {"ruptures_kernel_params": [case["algo"]["ruptures_kernel_params"]]}},
+            {
+                "algo": {
+                    "ruptures_kernel_params": [case["algo"]["ruptures_kernel_params"]]
+                }
+            },
             feature_map_method="rff",
         )
     )[0]
@@ -95,9 +97,7 @@ def test_omitted_kernel_on_rff_defaults_to_linear(monkeypatch) -> None:
         seen.append(dict(kernel_params))
         return []
 
-    monkeypatch.setattr(
-        "gulfstream.detection.algorithm.candidate_breakpoints", _spy
-    )
+    monkeypatch.setattr("gulfstream.detection.algorithm.candidate_breakpoints", _spy)
     find_and_test_bkpts(
         level,
         [mapped],
@@ -127,7 +127,9 @@ def test_explicit_rbf_is_kept_and_raw_omission_stays_rbf() -> None:
             {
                 "algo": {
                     "feature_map_approx_method": ["rff"],
-                    "ruptures_kernel_params": [{"kernel": "rbf", "gamma_method": "median"}],
+                    "ruptures_kernel_params": [
+                        {"kernel": "rbf", "gamma_method": "median"}
+                    ],
                 }
             },
             feature_map_method="rff",

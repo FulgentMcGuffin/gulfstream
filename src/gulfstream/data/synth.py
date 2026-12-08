@@ -1,4 +1,5 @@
 """Synthetic regime data and Faker-based fake yield frames for benchmarks."""
+
 from __future__ import annotations
 
 import logging
@@ -13,8 +14,7 @@ import polars as pl
 from faker import Faker
 from hmmlearn.hmm import GaussianHMM
 
-from gulfstream.common import frames
-from gulfstream.common import utils
+from gulfstream.common import frames, utils
 
 logger = logging.getLogger(__name__)
 
@@ -190,7 +190,9 @@ def generate_faker_yield_frame(
                 shift = r * 0.8 + (0.2 if source == "ITA" else 0.0)
                 level = base_levels.get(source, base_levels["USA"])[tenor] + shift
                 jitter = float(fake.pyfloat(min_value=-0.05, max_value=0.05))
-                series[a:b] = level + jitter + np.cumsum(np.random.normal(0, 0.02, b - a))
+                series[a:b] = (
+                    level + jitter + np.cumsum(np.random.normal(0, 0.02, b - a))
+                )
             data[f"{source}_{tenor}"] = series
 
     for pair in fx_pairs:
@@ -200,7 +202,9 @@ def generate_faker_yield_frame(
     cols = list(data.keys())
     mat = np.column_stack([data[c] for c in cols])
     df = frames.from_numpy(mat, dates=dates, columns=cols)
-    logger.info("Faker yield frame: %s rows x %s cols (%s)", df.height, len(cols), fake.name())
+    logger.info(
+        "Faker yield frame: %s rows x %s cols (%s)", df.height, len(cols), fake.name()
+    )
     return df
 
 
@@ -318,7 +322,9 @@ def _outer_regime_sequence(
     if not (0 <= n_repeating <= n_regimes):
         raise ValueError("n_repeating must be in [0, n_regimes]")
     base = list(range(n_regimes))
-    repeat_ids = list(rng.choice(base, size=n_repeating, replace=False)) if n_repeating else []
+    repeat_ids = (
+        list(rng.choice(base, size=n_repeating, replace=False)) if n_repeating else []
+    )
     seq = base + repeat_ids
     rng.shuffle(seq)
     return [int(x) for x in seq]

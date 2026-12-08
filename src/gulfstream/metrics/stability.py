@@ -1,4 +1,5 @@
 """Stability of breakpoints across sources, tenors, and time windows."""
+
 from __future__ import annotations
 
 import logging
@@ -41,14 +42,18 @@ def _ablation_frames(df: pl.DataFrame, cfg: dict) -> list[tuple[str, pl.DataFram
             keep = [c for c in feat_cols if c not in cols]
             if len(keep) < 2:
                 continue
-            frames.append((f"drop_source_{source}", frame_helpers.select_features(df, keep)))
+            frames.append(
+                (f"drop_source_{source}", frame_helpers.select_features(df, keep))
+            )
 
     if cfg.get("leave_one_tenor_out", True) and len(by_tenor) > 1:
         for tenor, cols in by_tenor.items():
             keep = [c for c in feat_cols if c not in cols]
             if len(keep) < 2:
                 continue
-            frames.append((f"drop_tenor_{tenor}", frame_helpers.select_features(df, keep)))
+            frames.append(
+                (f"drop_tenor_{tenor}", frame_helpers.select_features(df, keep))
+            )
 
     tw = cfg.get("time_windows") or {}
     mode = tw.get("mode", "expanding")
@@ -59,7 +64,9 @@ def _ablation_frames(df: pl.DataFrame, cfg: dict) -> list[tuple[str, pl.DataFram
             end = max(int(n * frac), 30)
             if end >= n and frac < 1.0:
                 continue
-            frames.append((f"window_frac_{frac:.2f}", frame_helpers.slice_rows(df, 0, end)))
+            frames.append(
+                (f"window_frac_{frac:.2f}", frame_helpers.slice_rows(df, 0, end))
+            )
     return frames
 
 
@@ -91,7 +98,12 @@ def _plot_stability(
         )
         report.write_csv(os.path.join(img_dir, "stability_report.csv"))
     plotting.emit_ggplot(
-        plot, path=path, mode=mode, width=max(6, len(rows) * 0.5), height=4, log_label="stability summary"
+        plot,
+        path=path,
+        mode=mode,
+        width=max(6, len(rows) * 0.5),
+        height=4,
+        log_label="stability summary",
     )
 
 
@@ -113,7 +125,10 @@ def evaluate_stability(
         n = df.height
         min_frac = float((cfg.get("time_windows") or {}).get("min_frac", 0.5))
         ablations = [
-            (f"window_frac_{frac:.2f}", frame_helpers.slice_rows(df, 0, max(int(n * frac), 30)))
+            (
+                f"window_frac_{frac:.2f}",
+                frame_helpers.slice_rows(df, 0, max(int(n * frac), 30)),
+            )
             for frac in (min_frac, 0.75)
             if int(n * frac) < n
         ]
@@ -130,7 +145,10 @@ def evaluate_stability(
                 "algo": pipeline_params.get("algo", {}),
                 "test": pipeline_params.get("test", {}),
                 "metrics": {"mode": "write", "plot": False, "dir": "."},
-                "log": {"dir": (pipeline_params.get("log") or {}).get("dir", "."), "level": "WARNING"},
+                "log": {
+                    "dir": (pipeline_params.get("log") or {}).get("dir", "."),
+                    "level": "WARNING",
+                },
             }
             res = single_run.run_single_segmentation(sub, run_params)
             # Only compare bkpts that fall inside the sub-series length.

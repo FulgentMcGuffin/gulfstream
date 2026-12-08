@@ -1,4 +1,5 @@
 """Calibrated uncertainty bands on breakpoints from ensemble samples."""
+
 from __future__ import annotations
 
 import copy
@@ -50,8 +51,7 @@ def _bootstrap_scheme(value: object) -> BootstrapScheme:
         return BootstrapScheme(str(value).strip().lower())
     except ValueError as exc:
         raise ValueError(
-            "bootstrap_scheme must be 'circular' or 'within_regime', "
-            f"got {value!r}"
+            "bootstrap_scheme must be 'circular' or 'within_regime', " f"got {value!r}"
         ) from exc
 
 
@@ -150,7 +150,12 @@ def _collect_robustness_samples(
     for label, p in runs:
         try:
             # merge slim flags onto perturbation params
-            p = {**slim_base, **p, "algo": p.get("algo", slim_base["algo"]), "test": p.get("test", slim_base["test"])}
+            p = {
+                **slim_base,
+                **p,
+                "algo": p.get("algo", slim_base["algo"]),
+                "test": p.get("test", slim_base["test"]),
+            }
             p["metrics"] = slim_base["metrics"]
             p["robustness"] = {"enabled": False}
             p["stability"] = {"enabled": False}
@@ -217,7 +222,9 @@ def _two_segment_sse(y: np.ndarray) -> np.ndarray:
     left_sse = cumulative_sq[k - 1] - (left_sum * left_sum) / k
     right_n = n - k
     right_sum = cumulative[-1] - left_sum
-    right_sse = (cumulative_sq[-1] - cumulative_sq[k - 1]) - (right_sum * right_sum) / right_n
+    right_sse = (cumulative_sq[-1] - cumulative_sq[k - 1]) - (
+        right_sum * right_sum
+    ) / right_n
     return np.maximum(left_sse + right_sse, 0.0)
 
 
@@ -229,10 +236,7 @@ def _break_neighbourhoods(n: int, bkpts: list[int]) -> list[tuple[int, int, int]
             edges.append(raw)
     if edges[-1] != n:
         edges.append(n)
-    return [
-        (edges[i - 1], edges[i], edges[i + 1])
-        for i in range(1, len(edges) - 1)
-    ]
+    return [(edges[i - 1], edges[i], edges[i + 1]) for i in range(1, len(edges) - 1)]
 
 
 def _mapped_search_matrix(df: pl.DataFrame, params: dict) -> np.ndarray:

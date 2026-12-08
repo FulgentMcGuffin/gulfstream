@@ -1,4 +1,5 @@
 """Autoencoder latent embeddings as dimred (torch MLP)."""
+
 from __future__ import annotations
 
 import logging

@@ -4,6 +4,7 @@ The linear core is an Apache Hamilton DAG
 (``gulfstream.pipelines.hamilton.segmentation``) for ``kernel_ruptures``.
 Classical hard-label detectors use ``pipelines.classical``.
 """
+
 from __future__ import annotations
 
 import logging

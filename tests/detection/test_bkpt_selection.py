@@ -1,4 +1,5 @@
 """Elbow-method breakpoint-count selection: cost curve and end-to-end sanity checks."""
+
 from datetime import date, timedelta
 
 import numpy as np

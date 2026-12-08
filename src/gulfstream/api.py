@@ -4,6 +4,7 @@ Prefer these entry points over importing pipeline internals. All functions
 accept either a typed :class:`~gulfstream.common.config.Config` or a plain
 params dict (validated on the way in).
 """
+
 from __future__ import annotations
 
 from pathlib import Path

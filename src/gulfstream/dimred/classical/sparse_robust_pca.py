@@ -1,4 +1,5 @@
 """Sparse PCA and robust PCA dimred."""
+
 from __future__ import annotations
 
 import logging

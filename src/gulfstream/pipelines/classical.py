@@ -4,6 +4,7 @@ Activated when ``algo.detection_backend`` includes ``classical``. Runs
 dimred → optional feature map → classical detector → classical post-process,
 returning ``SegmentResults`` so Graph 2 can seed/refine like kernel_ruptures.
 """
+
 from __future__ import annotations
 
 import logging
@@ -100,7 +101,9 @@ def run_classical_segmentation_pair(
     return unproc, processed
 
 
-def _initialize_classical_test_sub_dir(params: dict, file_dir: str | None) -> str | None:
+def _initialize_classical_test_sub_dir(
+    params: dict, file_dir: str | None
+) -> str | None:
     save = params["metrics"].get("mode", "write") in ["write", "display_and_write"]
     if save and file_dir:
         sub_dir = os.path.join(
@@ -191,9 +194,9 @@ def classical_process_cases(
         )
 
         case_algo_params = case_params["algo"]
-        for processing_params in output_postprocessing.classical_post_processing_params_generator(
-            params
-        ):
+        for (
+            processing_params
+        ) in output_postprocessing.classical_post_processing_params_generator(params):
             case_params["algo"] = case_algo_params.copy()
             case_params["algo"].update(processing_params)
             processed = output_postprocessing.classical_post_process(
@@ -246,7 +249,9 @@ def classical_driver(
     for res in dimension_reduction.dimred_generator(df, params):
         df_dimred = res.df
         algo_params = dimension_reduction.get_dimred_param_dict(res)
-        for mapping_params, df_mapped in handle_classical_feature_map(df_dimred, params):
+        for mapping_params, df_mapped in handle_classical_feature_map(
+            df_dimred, params
+        ):
             algo_params_copy = algo_params.copy()
             algo_params_copy.update(mapping_params)
             try:

@@ -1,11 +1,16 @@
 """TCN forecasting: windowing, fit, and rollout shape/finiteness checks."""
+
 from datetime import date, timedelta
 
 import numpy as np
 import polars as pl
 import pytest
 
-from gulfstream.forecast.tcn_forecast import build_sequences, fit_tcn_forecast, predict_future
+from gulfstream.forecast.tcn_forecast import (
+    build_sequences,
+    fit_tcn_forecast,
+    predict_future,
+)
 
 N_ROWS = 80
 SEQ_LENGTH = 8
@@ -16,13 +21,18 @@ def _synthetic_df() -> pl.DataFrame:
     rng = np.random.default_rng(1)
     t = np.arange(N_ROWS)
     values = np.stack(
-        [np.sin(t / 4.0) + 0.02 * rng.standard_normal(N_ROWS) for _ in range(N_FEATURES)],
+        [
+            np.sin(t / 4.0) + 0.02 * rng.standard_normal(N_ROWS)
+            for _ in range(N_FEATURES)
+        ],
         axis=1,
     )
     start = date(2020, 1, 1)
     return pl.DataFrame(
         {
-            "date": pl.date_range(start, start + timedelta(days=N_ROWS - 1), eager=True),
+            "date": pl.date_range(
+                start, start + timedelta(days=N_ROWS - 1), eager=True
+            ),
             **{f"f{i}": values[:, i] for i in range(N_FEATURES)},
         }
     )

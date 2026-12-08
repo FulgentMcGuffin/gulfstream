@@ -1,7 +1,8 @@
 """Hyperparameter selection for the gulfstream regime detection algorithm."""
+
+import logging
 from collections import namedtuple
 from typing import Tuple
-import logging
 
 import numpy as np
 import polars as pl
@@ -11,8 +12,8 @@ from statsmodels.tsa.stattools import acf
 from gulfstream.common import frames
 from gulfstream.common.results import HyperparameterResults
 from gulfstream.detection.time_index import (
-    convert_original_index_to_dimred_index,
     convert_dimred_index_to_original_index,
+    convert_original_index_to_dimred_index,
 )
 
 logger = logging.getLogger(__name__)
@@ -25,11 +26,7 @@ DEFAULT_SAMPLESIZE_CONFIG = SampleSizeConfig(min_sample_size=50)
 
 
 def _select_hyperparameters(
-    params: dict,
-    date: str,
-    df: pl.DataFrame = None,
-    bkpt: int = None,
-    **kwargs
+    params: dict, date: str, df: pl.DataFrame = None, bkpt: int = None, **kwargs
 ) -> HyperparameterResults:
     """Select all necessary hyperparameters for the in-house regime
     detection algorithm specified in params.
@@ -57,49 +54,41 @@ def _select_hyperparameters(
         Container containing the requested hyperparameters.
     """
     res = HyperparameterResults()
-    test_params = params.get('test')
+    test_params = params.get("test")
     if not test_params:
         raise KeyError("'test' must be specified.")
 
     handlers = {
-        'lag': select_lag,
-        'sample_size': select_sample_size,
-        'window': select_window
+        "lag": select_lag,
+        "sample_size": select_sample_size,
+        "window": select_window,
     }
 
-    lag_params = test_params.get('lag')
+    lag_params = test_params.get("lag")
     if lag_params:
-        handler = handlers['lag']
-        lag_args = {
-            'df': df,
-            'bkpt': bkpt,
-            'params': params,
-            'date': date
-        }
+        handler = handlers["lag"]
+        lag_args = {"df": df, "bkpt": bkpt, "params": params, "date": date}
         try:
             res.lag = handler(**lag_args)
         except:
             raise
 
-    window_params = test_params.get('window')
+    window_params = test_params.get("window")
     if window_params:
-        handler = handlers['window']
-        window_args = {'params': params, 'df': df}
+        handler = handlers["window"]
+        window_args = {"params": params, "df": df}
         try:
             res.window = handler(**window_args)
         except:
             raise
 
-    sample_size_params = test_params.get('sample_size')
+    sample_size_params = test_params.get("sample_size")
     if sample_size_params:
-        handler = handlers['sample_size']
-        window = res.window.get('window')
+        handler = handlers["sample_size"]
+        window = res.window.get("window")
         if not window:
             raise ValueError("res.window.window is None. Must be int.")
-        sample_args = {
-            'params': params,
-            'window': window
-        }
+        sample_args = {"params": params, "window": window}
         try:
             res.sample_size = handler(**sample_args)
         except:
@@ -109,11 +98,7 @@ def _select_hyperparameters(
 
 
 def select_hyperparameters(
-    params: dict,
-    date: str,
-    df: pl.DataFrame = None,
-    bkpt: int = None,
-    **kwargs
+    params: dict, date: str, df: pl.DataFrame = None, bkpt: int = None, **kwargs
 ) -> HyperparameterResults:
     """Select all necessary hyperparameters for the in-house regime
     detection algorithm specified in params.
@@ -148,18 +133,14 @@ def user_specified_lag(params: dict, **kwargs) -> dict:
     (seeing that their user-specified lag isn't being used when requested).
     """
     return {
-        'method': 'user_specified',
-        'lag': params['test']['lag']['lag'],
-        'lag_days': params['test']['lag']['lag']
+        "method": "user_specified",
+        "lag": params["test"]["lag"]["lag"],
+        "lag_days": params["test"]["lag"]["lag"],
     }
 
 
 def select_max_acf_drop_lag(
-    df: pl.DataFrame,
-    bkpt: int,
-    params: dict,
-    date: str,
-    **kwargs
+    df: pl.DataFrame, bkpt: int, params: dict, date: str, **kwargs
 ) -> dict:
     """Convert bkpt into units of the raw time series.
     Then choose the best lag using the following procedure.
@@ -202,10 +183,10 @@ def select_max_acf_drop_lag(
     except:
         raise
 
-    lag_params = params['test']['lag']
-    window = lag_params.get('window', DEFAULT_LAG_CONFIG.lag_window)
-    max_lag = lag_params.get('max_lag', DEFAULT_LAG_CONFIG.max_lag)
-    threshold = lag_params.get('threshold')
+    lag_params = params["test"]["lag"]
+    window = lag_params.get("window", DEFAULT_LAG_CONFIG.lag_window)
+    max_lag = lag_params.get("max_lag", DEFAULT_LAG_CONFIG.max_lag)
+    threshold = lag_params.get("threshold")
     if not threshold:
         raise KeyError("'threshold' must be provided.")
     if conv_bkpt - window < 0 or conv_bkpt + window > df.height:
@@ -233,40 +214,36 @@ def select_max_acf_drop_lag(
     lag_tuple = max(acf_fallpoints, key=lambda x: x[0])
     # Convert 'lag' back to units of time series we are applying stat tests to.
     return {
-        'method': 'acf_decay',
-        'acf_decay': lag_tuple[1],
-        'lag': convert_original_index_to_dimred_index(lag_tuple[0], params),
-        'lag_days': lag_tuple[0],  # Lag in raw time series units.
-        'window': window,
-        'max_lag': max_lag
+        "method": "acf_decay",
+        "acf_decay": lag_tuple[1],
+        "lag": convert_original_index_to_dimred_index(lag_tuple[0], params),
+        "lag_days": lag_tuple[0],  # Lag in raw time series units.
+        "window": window,
+        "max_lag": max_lag,
     }
 
 
-def select_lag(params: dict, date: str, df: pl.DataFrame = None,
-                          bkpt: int = None, **kwargs) -> dict:
+def select_lag(
+    params: dict, date: str, df: pl.DataFrame = None, bkpt: int = None, **kwargs
+) -> dict:
     """Dispatcher for lag selection."""
     handlers = {
-        'user_specified': user_specified_lag,
-        'acf_decay': select_max_acf_drop_lag
+        "user_specified": user_specified_lag,
+        "acf_decay": select_max_acf_drop_lag,
     }
-    test_params = params.get('test')
+    test_params = params.get("test")
     if not test_params:
         raise KeyError("'test' must be specified.")
-    lag_params = test_params.get('lag')
+    lag_params = test_params.get("lag")
     if not lag_params:
         raise KeyError("'lag' must be specified.")
-    method = lag_params.get('method')
+    method = lag_params.get("method")
     if not method:
         raise KeyError("'method' must be specified.")
     handler = handlers.get(method)
     if not handler:
         raise ValueError(f"Unknown method {method}.")
-    args = {
-        'params': params,
-        'df': df,
-        'bkpt': bkpt,
-        'date': date
-    }
+    args = {"params": params, "df": df, "bkpt": bkpt, "date": date}
     try:
         res = handler(**args)
     except:
@@ -274,36 +251,28 @@ def select_lag(params: dict, date: str, df: pl.DataFrame = None,
     return res
 
 
-def user_specified_sample_size(
-    params: dict,
-    window: int,
-    **kwargs
-) -> dict:
+def user_specified_sample_size(params: dict, window: int, **kwargs) -> dict:
     """Notes
     -----
     window should be in units of the time series stat tests are being applied to.
     """
-    sample_params = params['test']['sample_size']
-    num_samples = sample_params.get('num_samples')
+    sample_params = params["test"]["sample_size"]
+    num_samples = sample_params.get("num_samples")
     if not num_samples:
         raise KeyError("'num_samples' must be specified.")
     if num_samples > 2 * window:
         logger.warning(
             "'num_samples' %s is larger than windowed region %s, "
-            "using sample size %s.", num_samples, 2 * window, 2 * window
+            "using sample size %s.",
+            num_samples,
+            2 * window,
+            2 * window,
         )
         num_samples = 2 * window
-    return {
-        'method': 'user_specified',
-        'num_samples': num_samples
-    }
+    return {"method": "user_specified", "num_samples": num_samples}
 
 
-def select_sample_size_by_proportion(
-    params: dict,
-    window: int,
-    **kwargs
-) -> dict:
+def select_sample_size_by_proportion(params: dict, window: int, **kwargs) -> dict:
     """Returns the proportion of the window specified in
     params['test']['sample_size']['sample_proportion'].
 
@@ -321,11 +290,11 @@ def select_sample_size_by_proportion(
     dict
         Contains: 'method', 'sample_proportion', 'num_samples'.
     """
-    sample_params = params['test']['sample_size']
+    sample_params = params["test"]["sample_size"]
     min_sample_size = sample_params.get(
-        'min_sample_size', DEFAULT_SAMPLESIZE_CONFIG.min_sample_size
+        "min_sample_size", DEFAULT_SAMPLESIZE_CONFIG.min_sample_size
     )
-    proportion = sample_params.get('sample_proportion')
+    proportion = sample_params.get("sample_proportion")
     if not proportion:
         raise KeyError("'sample_proportion' must be specified.")
     if proportion <= 0 or proportion > 1:
@@ -336,29 +305,42 @@ def select_sample_size_by_proportion(
         logger.warning(
             "Requested proportion %s of windowed region %s is %s, "
             "which is smaller than min_sample_size %s.",
-            proportion, window_size, sample_size, min_sample_size
+            proportion,
+            window_size,
+            sample_size,
+            min_sample_size,
         )
         if min_sample_size > window_size:
             logger.warning(
-                "min_sample_size %s is larger than window %s. "
-                "Using full window %s.", min_sample_size, window_size, window_size
+                "min_sample_size %s is larger than window %s. " "Using full window %s.",
+                min_sample_size,
+                window_size,
+                window_size,
             )
-            return {'method': 'proportional', 'sample_proportion': 1.0, 'num_samples': window_size}
+            return {
+                "method": "proportional",
+                "sample_proportion": 1.0,
+                "num_samples": window_size,
+            }
         return {
-            'method': 'proportional',
-            'sample_proportion': min_sample_size / window_size,
-            'num_samples': min_sample_size
+            "method": "proportional",
+            "sample_proportion": min_sample_size / window_size,
+            "num_samples": min_sample_size,
         }
-    return {'method': 'proportional', 'sample_proportion': proportion, 'num_samples': sample_size}
+    return {
+        "method": "proportional",
+        "sample_proportion": proportion,
+        "num_samples": sample_size,
+    }
 
 
 def select_sample_size(params: dict, **kwargs) -> dict:
     handlers = {
-        'user_specified': user_specified_sample_size,
-        'proportional': select_sample_size_by_proportion
+        "user_specified": user_specified_sample_size,
+        "proportional": select_sample_size_by_proportion,
     }
-    sample_params = params['test']['sample_size']
-    method = sample_params.get('method')
+    sample_params = params["test"]["sample_size"]
+    method = sample_params.get("method")
     if not method:
         raise KeyError("'method' must be specified.")
     handler = handlers.get(method)
@@ -391,7 +373,9 @@ def ess_window(params: dict, *, df: pl.DataFrame | None = None, **kwargs) -> dic
         w = max(min_window, min(max_window, 40))
         return {"method": "ess", "window": w, "window_days": w, "ess": None}
 
-    x = frames.to_numpy(frames.select_features(df, frames.feature_columns(df)[:1])).ravel()
+    x = frames.to_numpy(
+        frames.select_features(df, frames.feature_columns(df)[:1])
+    ).ravel()
     x = x - np.nanmean(x)
     if len(x) < 3 or np.nanstd(x) == 0:
         rho = 0.0
@@ -403,7 +387,13 @@ def ess_window(params: dict, *, df: pl.DataFrame | None = None, **kwargs) -> dic
     ess = len(x) * (1.0 - rho) / (1.0 + rho)
     w = int(round(frac * ess / 2.0))
     w = max(min_window, min(max_window, w))
-    return {"method": "ess", "window": w, "window_days": w, "ess": float(ess), "rho": rho}
+    return {
+        "method": "ess",
+        "window": w,
+        "window_days": w,
+        "ess": float(ess),
+        "rho": rho,
+    }
 
 
 def select_window(params: dict, **kwargs) -> dict:
@@ -422,14 +412,14 @@ def select_window(params: dict, **kwargs) -> dict:
 
 
 def asked_for_acf_lag_selection(params: dict) -> bool:
-    if not params.get('test'):
+    if not params.get("test"):
         raise KeyError("'test' must be specified.")
-    lag = params['test'].get('lag')
+    lag = params["test"].get("lag")
     if not lag:
         return False
     for d in lag:
-        method = d.get('method')
-        if method == 'acf_decay':
+        method = d.get("method")
+        if method == "acf_decay":
             return True
     return False
 
@@ -449,13 +439,10 @@ def calculate_pca_for_lag_selection(df: pl.DataFrame) -> pl.DataFrame:
         DEFAULT_LAG_CONFIG.pca_explained_variance of the variance of df.
     """
     logger.info(
-        'Calculating PCA of time series for lag selection based on '
-        'autocorrelation function decay.'
+        "Calculating PCA of time series for lag selection based on "
+        "autocorrelation function decay."
     )
-    p = PCA(
-        n_components=DEFAULT_LAG_CONFIG.pca_explained_variance,
-        svd_solver='auto'
-    )
+    p = PCA(n_components=DEFAULT_LAG_CONFIG.pca_explained_variance, svd_solver="auto")
     df_pca = frames.with_same_dates(p.fit_transform(frames.to_numpy(df)), df)
-    logger.info('Number of PCs for lag selection: %s.', frames.n_features(df_pca))
+    logger.info("Number of PCs for lag selection: %s.", frames.n_features(df_pca))
     return df_pca

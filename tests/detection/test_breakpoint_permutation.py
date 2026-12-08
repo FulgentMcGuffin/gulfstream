@@ -13,8 +13,8 @@ from gulfstream.detection.stat_tests import (
     run_energy_distance_test,
     run_mmd_test,
     run_multivariate_cusum_test,
-    test_breakpoint as run_breakpoint_test,
 )
+from gulfstream.detection.stat_tests import test_breakpoint as run_breakpoint_test
 
 _WINDOW = 20
 _BKPT = 40
@@ -115,7 +115,9 @@ def test_breakpoint_threads_block_scheme(choice: str) -> None:
     assert got == expected
 
 
-@pytest.mark.parametrize("choice", ["mmd_no_ts", "energy_distance", "multivariate_cusum"])
+@pytest.mark.parametrize(
+    "choice", ["mmd_no_ts", "energy_distance", "multivariate_cusum"]
+)
 def test_breakpoint_omitted_permutation_matches_iid_runner(choice: str) -> None:
     df = _series()
     left, right = _windows(df)

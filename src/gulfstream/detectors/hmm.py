@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 """
 Regime detection using hidden Markov models.
 Currently just Gaussian HMM, but could add others.
@@ -9,8 +10,7 @@ import hmmlearn.hmm as hmm
 import numpy as np
 import polars as pl
 
-from gulfstream.common import frames
-from gulfstream.common import utils
+from gulfstream.common import frames, utils
 from gulfstream.common.results import AlgoResults
 from gulfstream.detectors import common_validation as common
 
@@ -113,9 +113,7 @@ def hmm_predict_regimes(df: pl.DataFrame, hmm_emissions: str, **kwargs) -> AlgoR
     kwargs : dict
         Contains the required keyword arguments for whichever HMM method to use.
     """
-    hmm_dispatch = {
-        'gaussian': gaussian_hmm_predict_regimes
-    }
+    hmm_dispatch = {"gaussian": gaussian_hmm_predict_regimes}
     handler = hmm_dispatch.get(hmm_emissions)
     if not handler:
         raise ValueError(f"Unknown HMM emissions {hmm_emissions}.")
@@ -126,26 +124,24 @@ def gaussian_hmm_param_generator(params: dict):
     """
     Yield all valid combinations of parameters for GaussianHMM regime detection.
     """
-    for regimes in params['algo']['regimes']:
-        for hmm_n_iter in common.algo_grid(params, 'hmm_n_iter', [100]):
-            for hmm_n_init in common.algo_grid(params, 'hmm_n_init', [1]):
-                for random_state in common.algo_grid(params, 'random_state', [None]):
+    for regimes in params["algo"]["regimes"]:
+        for hmm_n_iter in common.algo_grid(params, "hmm_n_iter", [100]):
+            for hmm_n_init in common.algo_grid(params, "hmm_n_init", [1]):
+                for random_state in common.algo_grid(params, "random_state", [None]):
                     yield {
-                        'regime_detection_algorithm': 'hmm',
-                        'hmm_emissions': 'gaussian',
-                        'regimes': regimes,
-                        'hmm_n_iter': hmm_n_iter,
-                        'hmm_n_init': hmm_n_init,
-                        'random_state': random_state,
+                        "regime_detection_algorithm": "hmm",
+                        "hmm_emissions": "gaussian",
+                        "regimes": regimes,
+                        "hmm_n_iter": hmm_n_iter,
+                        "hmm_n_init": hmm_n_init,
+                        "random_state": random_state,
                     }
 
 
 def hmm_param_generator(params: dict):
-    generators = {
-        'gaussian': gaussian_hmm_param_generator
-    }
-    if 'hmm' in params['algo']['regime_detection_algorithm']:
-        for hmm_emissions in params['algo']['hmm_emissions']:
+    generators = {"gaussian": gaussian_hmm_param_generator}
+    if "hmm" in params["algo"]["regime_detection_algorithm"]:
+        for hmm_emissions in params["algo"]["hmm_emissions"]:
             handler = generators.get(hmm_emissions)
             if not handler:
                 raise ValueError(f"Unknown HMM emissions type {hmm_emissions}.")
@@ -160,11 +156,11 @@ def hmm_params_printout() -> dict:
     the format "algoname_paramname".
     """
     return {
-        'hmm_hmm_emissions': ['type of emissions'],
-        'hmm_regimes': ['number of regimes'],
-        'hmm_hmm_n_iter': ['number of iterations'],
-        'hmm_hmm_n_init': ['random restarts'],
-        'hmm_random_state': ['random_state'],
+        "hmm_hmm_emissions": ["type of emissions"],
+        "hmm_regimes": ["number of regimes"],
+        "hmm_hmm_n_iter": ["number of iterations"],
+        "hmm_hmm_n_init": ["random restarts"],
+        "hmm_random_state": ["random_state"],
     }
 
 
@@ -174,20 +170,24 @@ def _valid_positive_int_list(algo_params: dict, key: str) -> bool:
     if values is None or values == []:
         return True
     if not isinstance(values, list):
-        logger.error("'%s' in 'algo' must be type list[int]. Got type %s.", key, type(values))
+        logger.error(
+            "'%s' in 'algo' must be type list[int]. Got type %s.", key, type(values)
+        )
         return False
-    if not all(isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in values):
+    if not all(
+        isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in values
+    ):
         logger.error("All entries of '%s' must be positive ints.", key)
         return False
     return True
 
 
 def _valid_hmm_n_iter(algo_params: dict) -> bool:
-    return _valid_positive_int_list(algo_params, 'hmm_n_iter')
+    return _valid_positive_int_list(algo_params, "hmm_n_iter")
 
 
 def _valid_hmm_n_init(algo_params: dict) -> bool:
-    return _valid_positive_int_list(algo_params, 'hmm_n_init')
+    return _valid_positive_int_list(algo_params, "hmm_n_init")
 
 
 def gaussian_hmm_input_validator(algo_params: dict) -> bool:
@@ -210,20 +210,22 @@ def hmm_input_validator(algo_params: dict) -> bool:
     """
     Validates algo_params for all HMM algorithms.
     """
-    validators = {
-        'gaussian': gaussian_hmm_input_validator
-    }
+    validators = {"gaussian": gaussian_hmm_input_validator}
     valid = True
-    hmm_emissions = algo_params.get('hmm_emissions')
+    hmm_emissions = algo_params.get("hmm_emissions")
     if hmm_emissions is None:
         logger.error("'hmm_emissions' (list[str]) must be specified for HMM.")
         valid = False
     elif not isinstance(hmm_emissions, list):
-        logger.error("'hmm_emissions' must be type list[str]. Got type %s.", type(hmm_emissions))
+        logger.error(
+            "'hmm_emissions' must be type list[str]. Got type %s.", type(hmm_emissions)
+        )
         valid = False
     elif not all(x in validators for x in hmm_emissions):
-        logger.error("At least one unknown choice of 'hmm_emissions' provided. Valid options are %s.",
-                     ', '.join(validators.keys()))
+        logger.error(
+            "At least one unknown choice of 'hmm_emissions' provided. Valid options are %s.",
+            ", ".join(validators.keys()),
+        )
         valid = False
     elif len(hmm_emissions) == 0:
         logger.error("'hmm_emissions' must be a nonempty list.")

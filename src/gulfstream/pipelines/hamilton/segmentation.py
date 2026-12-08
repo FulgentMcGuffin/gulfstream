@@ -5,6 +5,7 @@ names declare dependencies. Imperative grid loops stay outside Hamilton;
 this module expresses the linear core: prepare → dimred → map → ruptures
 → postprocess.
 """
+
 from __future__ import annotations
 
 import copy
@@ -93,7 +94,9 @@ def case_params(
     mapping_params, mapped_lists, _diff_lists = feature_map_bundle
     mapped_group = mapped_lists[0] if mapped_lists else []
     search_df = mapped_group[0] if mapped_group else df_dimred
-    method = bkpt_algo._feature_map_method(mapping_params.get("feature_map_approx_method"))
+    method = bkpt_algo._feature_map_method(
+        mapping_params.get("feature_map_approx_method")
+    )
     ruptures_params = next(
         bkpt_algo.kernel_ruptures_generator(
             [search_df], prepared_params, feature_map_method=method
@@ -139,7 +142,9 @@ def combined_raw(
 def unprocessed_result(
     combined_raw: SegmentResults, features_df: pl.DataFrame
 ) -> SegmentResults:
-    return bkpt_timeindexing_conversions.convert_results(combined_raw, features_df.height)
+    return bkpt_timeindexing_conversions.convert_results(
+        combined_raw, features_df.height
+    )
 
 
 def processed_result(

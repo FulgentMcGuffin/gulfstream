@@ -4,6 +4,7 @@ Treats each row as a curve over the feature (grid) domain: lightly smooth
 along that axis, then perform PCA on the smoothed panel — a discrete FPCA
 approximation suitable for tenor / maturity-style features.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -77,9 +78,7 @@ def _fpca_dimred(
             eigvals=eigvals, threshold=threshold, row=df.height, column=n_feat
         )
     elif rank_selection_method == "svht":
-        rank_sel = common._rank_by_svht(
-            eigvals=eigvals, row=df.height, column=n_feat
-        )
+        rank_sel = common._rank_by_svht(eigvals=eigvals, row=df.height, column=n_feat)
     else:
         raise ValueError(f"Unknown rank_selection_method {rank_selection_method}")
 

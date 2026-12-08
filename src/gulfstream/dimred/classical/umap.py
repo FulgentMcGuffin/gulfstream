@@ -3,6 +3,7 @@
 Requires ``umap-learn``. If import fails (common on Python 3.13), calling
 UMAP helpers raises ImportError with an install hint.
 """
+
 from __future__ import annotations
 
 import polars as pl
@@ -45,7 +46,9 @@ def _umap_dimred(
     if rank_selection_method != "user_specified":
         raise ValueError(f"Unknown rank_selection_method {rank_selection_method}.")
     if rank is None:
-        raise ValueError("Must specify 'rank' if using 'user_specified' rank selection.")
+        raise ValueError(
+            "Must specify 'rank' if using 'user_specified' rank selection."
+        )
     if rank > min(df.height, n_feat) or rank < 1:
         raise ValueError(
             "'rank' must be positive and not exceed number of rows and columns of raw data."

@@ -4,6 +4,7 @@ Alternating minimization of within-cluster squared error plus a jump penalty
 λ · #{t : s_t ≠ s_{t-1}}, with exact DP assignment given cluster centres
 (Bemporad / Nystrup-style discrete jump model).
 """
+
 from __future__ import annotations
 
 import logging
@@ -69,7 +70,11 @@ def jump_model_predict_regimes(
     **kwargs,
 ) -> AlgoResults:
     """Fit a discrete jump model with ``regimes`` modes and penalty ``jump_penalty``."""
-    X = frames.to_numpy(df) if isinstance(df, pl.DataFrame) else np.asarray(df, dtype=float)
+    X = (
+        frames.to_numpy(df)
+        if isinstance(df, pl.DataFrame)
+        else np.asarray(df, dtype=float)
+    )
     n, p = X.shape
     if regimes < 1:
         raise ValueError("regimes must be positive")

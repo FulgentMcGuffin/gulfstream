@@ -10,6 +10,7 @@ the squared row-norm (``(z**2).sum(axis=1)``) behaves like a per-row z-score
 that accounts for the covariance structure of the regime(s) the row belongs
 to.
 """
+
 from __future__ import annotations
 
 import logging
@@ -27,7 +28,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_REG = 1e-8
 
 
-def _whitening_operator_from_cov(cov: np.ndarray, reg: float = DEFAULT_REG) -> np.ndarray:
+def _whitening_operator_from_cov(
+    cov: np.ndarray, reg: float = DEFAULT_REG
+) -> np.ndarray:
     """Return ``L^-1`` where ``L @ L.T`` is the ridge-shrunk ``cov``."""
     cov = np.atleast_2d(cov)
     tau = np.trace(cov) / len(cov)
@@ -59,7 +62,9 @@ def _regime_slices(n: int, bkpts: list[int]) -> list[tuple[int, int]]:
     return list(zip(edges[:-1], edges[1:]))
 
 
-def covariance_aware_z_vectors(df: pl.DataFrame, reg: float = DEFAULT_REG) -> np.ndarray:
+def covariance_aware_z_vectors(
+    df: pl.DataFrame, reg: float = DEFAULT_REG
+) -> np.ndarray:
     """Whiten ``df`` by its own covariance ("z-vectors" instead of z-scores).
 
     Args:
@@ -181,7 +186,9 @@ def mixture_z_vectors(
     return (X - mixture_mean) @ W.T
 
 
-def pooled_z_vectors(df: pl.DataFrame, bkpts: list[int], reg: float = DEFAULT_REG) -> np.ndarray:
+def pooled_z_vectors(
+    df: pl.DataFrame, bkpts: list[int], reg: float = DEFAULT_REG
+) -> np.ndarray:
     """Two-stage whitening: within-regime, then globally across the pooled result.
 
     Each row is first whitened using its own regime's covariance, then the

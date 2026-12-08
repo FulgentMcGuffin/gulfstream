@@ -1,14 +1,14 @@
 from __future__ import annotations
+
 """
 Regime detection with Markov switching autoregressive model.
 """
 import numpy as np
 import polars as pl
-from statsmodels.tsa.regime_switching.markov_regression import MarkovRegression
 from sklearn.decomposition import PCA
+from statsmodels.tsa.regime_switching.markov_regression import MarkovRegression
 
-from gulfstream.common import frames
-from gulfstream.common import utils
+from gulfstream.common import frames, utils
 from gulfstream.common.results import AlgoResults
 from gulfstream.detectors import common_validation as common
 

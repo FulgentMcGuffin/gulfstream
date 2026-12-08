@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 """
 Regime detection using OPTICS (Ordering Points To Identify the Clustering Structure).
 """
@@ -8,10 +9,9 @@ import math
 import numpy as np
 import polars as pl
 
-from gulfstream.dimred import density as dens
-from gulfstream.common import frames
-from gulfstream.common import utils
+from gulfstream.common import frames, utils
 from gulfstream.common.results import AlgoResults
+from gulfstream.dimred import density as dens
 
 logger = logging.getLogger(__name__)
 
@@ -127,8 +127,7 @@ def optics_input_validator(algo_params: dict) -> bool:
         valid = False
     methods = algo_params.get("optics_cluster_method")
     if methods is not None and (
-        not isinstance(methods, list)
-        or not all(m in ("xi", "dbscan") for m in methods)
+        not isinstance(methods, list) or not all(m in ("xi", "dbscan") for m in methods)
     ):
         logger.error("'optics_cluster_method' must be list of 'xi'/'dbscan'.")
         valid = False
@@ -154,9 +153,7 @@ def optics_input_validator(algo_params: dict) -> bool:
         if not isinstance(eps, list) or not eps:
             logger.error("'optics_eps' must be a nonempty list.")
             valid = False
-        elif not all(
-            x is None or (isinstance(x, (int, float)) and x > 0) for x in eps
-        ):
+        elif not all(x is None or (isinstance(x, (int, float)) and x > 0) for x in eps):
             logger.error("All entries of 'optics_eps' must be positive floats or null.")
             valid = False
     return valid

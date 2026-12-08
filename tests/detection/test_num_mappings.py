@@ -54,7 +54,9 @@ def test_three_mappings_widen_the_search_signal(monkeypatch) -> None:
         search_widths.append(int(signal.shape[1]))
         return [20]
 
-    def _test(df: pl.DataFrame, bkpt: int, test_params: dict, **kwargs: object) -> tuple:
+    def _test(
+        df: pl.DataFrame, bkpt: int, test_params: dict, **kwargs: object
+    ) -> tuple:
         test_widths.append(frames.n_features(kwargs["mapped_df"]))
         return 0.0, 1.0, False
 

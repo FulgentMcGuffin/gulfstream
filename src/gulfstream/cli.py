@@ -1,4 +1,5 @@
 """CLI entry for Graph 1 / Graph 2 regime pipelines."""
+
 from __future__ import annotations
 
 import argparse
@@ -17,7 +18,9 @@ def _project_root() -> Path:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Gulfstream Graph 1 / Graph 2 regime pipeline")
+    p = argparse.ArgumentParser(
+        description="Gulfstream Graph 1 / Graph 2 regime pipeline"
+    )
     p.add_argument(
         "--config",
         type=Path,

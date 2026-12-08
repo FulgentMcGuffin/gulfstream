@@ -1,4 +1,5 @@
 """Dynamic-factor model dimred (statsmodels DynamicFactor, PCA fallback)."""
+
 from __future__ import annotations
 
 import logging

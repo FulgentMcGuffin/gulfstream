@@ -1,4 +1,5 @@
 """Resolve feature name specs to concrete column names."""
+
 from __future__ import annotations
 
 

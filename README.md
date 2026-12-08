@@ -718,6 +718,7 @@ be raised. The i.i.d. scheme does not warn.
 | ----- | ------- | ------ |
 | `scheme` | `iid` | `iid` (independent rows) or `block` (circular blocks) |
 | `block_length` | `auto` | positive integer, or `auto` (the AR(1) integrated autocorrelation time `ceil((1 + rho) / (1 - rho))` at a one-sided 95% bound on the average bias-corrected lag-1 autocorrelation of the two demeaned windows, clipped to `[1, n/4]`; when that bound is at least 0.8 the length is at least 16) |
+| `on_few_blocks` | `warn` | `warn` (log only) or `widen` (when the unclipped auto length exceeds `n/4`, or the pooled sample has fewer than 8 blocks, `test_breakpoint` grows both test windows and the sample size symmetrically inside the segment until 8 blocks fit or the nearer segment edge is reached; the final window is logged once, and the warning stays if the edge comes first) |
 
 `test.n_permutations` (default `null`) is the reshuffle count. `null` means 50,
 or 100 for `mmd_perm`, raised to `max(default, ceil(2 / alpha) - 1)` so
@@ -738,6 +739,7 @@ test:
   permutation:
     scheme: iid          # or block
     block_length: auto   # or a positive integer, used when scheme is block
+    on_few_blocks: warn  # or widen, used when scheme is block
 ```
 
 ### Multiple testing (`test.multiple_testing`)

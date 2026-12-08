@@ -24,7 +24,9 @@ def _frame(n: int = 30) -> pl.DataFrame:
     )
 
 
-def _params(method: str, *, random_state: list[int] | None, num_mappings: int = 1) -> dict:
+def _params(
+    method: str, *, random_state: list[int] | None, num_mappings: int = 1
+) -> dict:
     algo = {
         "feature_map_approx_method": [method],
         "feature_map_kernel_params": [dict(_KERNEL)],
@@ -108,7 +110,9 @@ def _segmentation_params() -> dict:
     }
 
 
-def _segment_and_maps(frame: pl.DataFrame, params: dict) -> tuple[list[int], list[pl.DataFrame]]:
+def _segment_and_maps(
+    frame: pl.DataFrame, params: dict
+) -> tuple[list[int], list[pl.DataFrame]]:
     """Run one pass and keep the mapped frames the segmentation actually used."""
     mapped: list[pl.DataFrame] = []
 

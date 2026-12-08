@@ -30,7 +30,7 @@ from sklearn.decomposition import PCA
 from sklearn.metrics.pairwise import pairwise_distances, rbf_kernel
 
 from gulfstream.common import frames
-from gulfstream.common.options import PermutationScheme, StatTest
+from gulfstream.common.options import OnFewBlocks, PermutationScheme, StatTest
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +54,7 @@ _warned_permutation_floors: set[tuple[str, int, float]] = set()
 # One warning per (test, block length). Fewer than this many blocks in the
 # pooled sample leaves the block null with little power.
 _MIN_BLOCKS = 8
+_warned_widened: set[tuple[str, int]] = set()
 _BLOCK_REDRAW_CAP = 32
 _warned_few_blocks: set[tuple[str, int]] = set()
 
@@ -111,7 +112,12 @@ def _permutation_setting(test: dict) -> dict:
         scheme = "iid"
     if block_length is None or block_length == "":
         block_length = "auto"
-    return {"scheme": str(scheme), "block_length": block_length}
+    on_few = str(raw.get("on_few_blocks") or "warn").strip().lower()
+    return {
+        "scheme": str(scheme),
+        "block_length": block_length,
+        "on_few_blocks": on_few,
+    }
 
 
 def _selection_null_mode(test: dict) -> str:
@@ -929,6 +935,76 @@ def _raise_unset_permutations_for_bh(
     test["n_permutations"] = max(base, needed)
 
 
+def _blocks_short(pooled: np.ndarray, n_left: int, block_length: int | str) -> bool:
+    """True when the block null has fewer than 8 blocks or clips the wanted length."""
+    n = int(pooled.shape[0])
+    auto = isinstance(block_length, str) and block_length.strip().lower() in {
+        "",
+        "auto",
+    }
+    if auto:
+        got = _auto_block_length_wanted(pooled, n_left)
+        return got.wanted > n // 4 or _pooled_block_count(n, got.length) < _MIN_BLOCKS
+    return (
+        _pooled_block_count(n, _resolve_block_length(pooled, block_length, n_left))
+        < _MIN_BLOCKS
+    )
+
+
+def _window_pair(
+    series: pl.DataFrame, bkpt: int, lag: int, window: int, sample_size: int
+) -> tuple[pl.DataFrame, pl.DataFrame] | None:
+    """Left and right test samples, or ``None`` when either has under 5 rows."""
+    left_end, right_start = bkpt - lag, bkpt + lag
+    left_start = max(0, left_end - window)
+    right_end = min(series.height, right_start + window)
+    if left_end - left_start < 5 or right_end - right_start < 5:
+        return None
+    left = frames.slice_rows(series, left_start, left_end)
+    right = frames.slice_rows(series, right_start, right_end)
+    if sample_size < left.height:
+        left = frames.slice_rows(left, left.height - sample_size, left.height)
+    if sample_size < right.height:
+        right = frames.slice_rows(right, 0, sample_size)
+    return left, right
+
+
+def _widen_windows(
+    series: pl.DataFrame,
+    bkpt: int,
+    lag: int,
+    window: int,
+    sample_size: int,
+    perm: dict,
+    test_name: str,
+) -> tuple[int, int]:
+    """Grow ``window`` and ``sample_size`` symmetrically until 8 blocks fit.
+
+    Growth stops at the nearer segment edge (``series`` is the segment). The
+    final window is logged once per test and size.
+    """
+    room = min(bkpt - lag, series.height - bkpt - lag)
+    start = window
+    while True:
+        pair = _window_pair(series, bkpt, lag, window, sample_size)
+        if pair is None:
+            return window, sample_size
+        pooled = np.vstack([frames.to_numpy(f) for f in pair])
+        if not _blocks_short(pooled, pair[0].height, perm["block_length"]):
+            break
+        grown = min(window + max(1, window // 4), room)
+        if grown <= window:
+            break
+        sample_size += grown - window
+        window = grown
+    if window != start and (test_name, window) not in _warned_widened:
+        _warned_widened.add((test_name, window))
+        logger.info(
+            "Block null for %s widened test window %s -> %s", test_name, start, window
+        )
+    return window, sample_size
+
+
 def test_breakpoint(
     df: pl.DataFrame,
     bkpt: int,
@@ -966,20 +1042,17 @@ def test_breakpoint(
     series = mapped_df if mapped_df is not None else df
     if choice == StatTest.MMD_TS and mapped_df_diff is not None:
         series = mapped_df_diff
-    left_end = bkpt - lag
-    right_start = bkpt + lag
-    left_start = max(0, left_end - window)
-    right_end = min(series.height, right_start + window)
-    if left_end - left_start < 5 or right_end - right_start < 5:
+    if (
+        _normalise_scheme(perm["scheme"]) is PermutationScheme.BLOCK
+        and perm["on_few_blocks"] == OnFewBlocks.WIDEN
+    ):
+        window, sample_size = _widen_windows(
+            series, bkpt, lag, window, sample_size, perm, str(choice)
+        )
+    pair = _window_pair(series, bkpt, lag, window, sample_size)
+    if pair is None:
         return 0.0, 1.0, False
-
-    left = frames.slice_rows(series, left_start, left_end)
-    right = frames.slice_rows(series, right_start, right_end)
-    # Subsample if requested.
-    if sample_size < left.height:
-        left = frames.slice_rows(left, left.height - sample_size, left.height)
-    if sample_size < right.height:
-        right = frames.slice_rows(right, 0, sample_size)
+    left, right = pair
 
     if choice in (StatTest.MMD_NO_TS, StatTest.MMD_TS, StatTest.MMD_PERM):
         return run_mmd_test(

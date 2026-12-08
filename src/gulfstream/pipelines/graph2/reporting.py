@@ -1,4 +1,5 @@
 """Prep dirs, heatmaps, and finalize reporting for Graph 2."""
+
 from __future__ import annotations
 
 import copy
@@ -23,7 +24,9 @@ def _retrain_prep_dir(params: dict) -> tuple[str, str]:
     """Create ``metrics.dir/bkpt_tests_{ts}/0/`` for heatmaps and gallery."""
     metrics_dir = params.get("metrics", {}).get("dir")
     if not metrics_dir:
-        raise ValueError("You must provide a path to a directory for saving test results.")
+        raise ValueError(
+            "You must provide a path to a directory for saving test results."
+        )
     os.makedirs(metrics_dir, exist_ok=True)
     current_time = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     image_dir = os.path.join(metrics_dir, f"bkpt_tests_{current_time}")
@@ -67,8 +70,14 @@ def _heatmap_helper(
         img_dir=image_dir,
         gallery_filename=name,
     )
-    logger.info("Saved error matrix to %s.", image_dir + utils.img_gallery_filename(name))
-    return loss_matrix, tuple(np.unravel_index(np.argmax(loss_matrix), loss_matrix.shape)), plot
+    logger.info(
+        "Saved error matrix to %s.", image_dir + utils.img_gallery_filename(name)
+    )
+    return (
+        loss_matrix,
+        tuple(np.unravel_index(np.argmax(loss_matrix), loss_matrix.shape)),
+        plot,
+    )
 
 
 def _finalize_results(
@@ -96,7 +105,10 @@ def _finalize_results(
         params_copy["metrics"]["image_dir"] = image_dir
         results_sheet_name = os.path.join(image_dir, "results.xlsx")
         import pandas as pd
-        params_copy["results_writer"] = pd.ExcelWriter(results_sheet_name, engine="openpyxl")
+
+        params_copy["results_writer"] = pd.ExcelWriter(
+            results_sheet_name, engine="openpyxl"
+        )
         params_copy["template"] = results_writers.write_results_header(
             params_copy, params_copy["results_writer"]
         )

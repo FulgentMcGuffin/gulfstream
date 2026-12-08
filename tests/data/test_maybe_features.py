@@ -1,4 +1,5 @@
 """Tests for pluggable feature generation in source loading."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta

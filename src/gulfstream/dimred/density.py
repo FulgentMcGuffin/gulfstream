@@ -1,4 +1,5 @@
 """Shared HDBSCAN / OPTICS helpers for regime detection, dimred, and metrics."""
+
 from __future__ import annotations
 
 import logging
@@ -71,7 +72,9 @@ def fit_optics(
     return model, labels
 
 
-def cluster_centroids(X: np.ndarray, labels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def cluster_centroids(
+    X: np.ndarray, labels: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     """Return ``(centroids, cluster_ids)`` for non-noise labels (sorted)."""
     X = np.asarray(X, dtype=float)
     labels = np.asarray(labels, dtype=int)

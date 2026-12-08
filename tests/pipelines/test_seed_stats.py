@@ -3,8 +3,8 @@
 from datetime import date, timedelta
 from pathlib import Path
 
-import pytest
 import polars as pl
+import pytest
 
 from gulfstream.api import refine_regimes
 from gulfstream.common.options import StatTest
@@ -61,9 +61,7 @@ def test_seed_table_carries_stat_and_p_value() -> None:
 
 def test_absent_stat_columns_fall_back_only_when_a_default_is_given() -> None:
     df = _frame()
-    table = seed_regimes_from_results(
-        df, SegmentResults(bkpts=[3], hierarchy={3: 1})
-    )
+    table = seed_regimes_from_results(df, SegmentResults(bkpts=[3], hierarchy={3: 1}))
     assert "Stat" not in table.columns
     assert "P Value" not in table.columns
 

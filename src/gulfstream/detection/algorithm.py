@@ -10,8 +10,7 @@ import numpy as np
 import polars as pl
 import ruptures as rpt
 
-from gulfstream.common import frames
-from gulfstream.common import utils
+from gulfstream.common import frames, utils
 from gulfstream.common.options import (
     FeatureMapApprox,
     KernelName,

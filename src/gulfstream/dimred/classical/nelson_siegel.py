@@ -7,6 +7,7 @@ parse become 1..p years. The default λ is 0.7308 per year. 0.0609 is the
 per-month Diebold–Li value (0.7308 / 12); use it only when the maturity grid
 is in months.
 """
+
 from __future__ import annotations
 
 import logging

@@ -1,12 +1,15 @@
 from __future__ import annotations
+
 """
 Dynamic mode decomposition.
 """
 
+import logging
+from typing import Literal, Tuple
+
 import numpy as np
 import polars as pl
-from typing import Literal, Tuple
-import logging
+
 from gulfstream.common import frames
 from gulfstream.common.results import DimredResults
 from gulfstream.dimred.classical import _common as common
@@ -19,10 +22,12 @@ def _dmd_dimred(
     *,
     dmd_stride: int,
     dmd_rolling_window: int,
-    rank_selection_method: Literal['entropy', 'explained_variance', 'svht', 'user_specified'],
+    rank_selection_method: Literal[
+        "entropy", "explained_variance", "svht", "user_specified"
+    ],
     rank: int = None,
     threshold: float = None,
-    **kwargs
+    **kwargs,
 ) -> DimredResults:
     """
     Computes DMD features for df, as well as the rank if rank is not provided.
@@ -57,17 +62,19 @@ def _dmd_dimred(
     n_feat = frames.n_features(df)
     X = frames.to_numpy(df)
     if dmd_rolling_window > df.height or dmd_rolling_window < 1:
-        raise ValueError("'dmd_rolling_window' must be positive and less than length of df.")
+        raise ValueError(
+            "'dmd_rolling_window' must be positive and less than length of df."
+        )
     if dmd_stride > df.height or dmd_stride < 1:
         raise ValueError("'dmd_stride' must be positive and less than length of df.")
-    if rank_selection_method != 'user_specified':
+    if rank_selection_method != "user_specified":
         logger.info("Calculating rank for DMD.")
         ranks = _dmd_rank_over_time(
             X,
             dmd_rolling_window=dmd_rolling_window,
             dmd_stride=dmd_stride,
             threshold=threshold,
-            method=rank_selection_method
+            method=rank_selection_method,
         )
         # The algorithm is pretty quick with DMD, so being conservative here
         # and taking max rank instead of an average doesn't hurt performance much.
@@ -75,9 +82,13 @@ def _dmd_dimred(
         logger.info("Found rank %s for DMD.", my_rank)
     else:
         if rank is None:
-            raise ValueError("Must specify 'rank' if using 'user_specified' rank selection.")
+            raise ValueError(
+                "Must specify 'rank' if using 'user_specified' rank selection."
+            )
         elif rank > min(df.height, n_feat) or rank < 1:
-            raise ValueError("'rank' must be positive and not exceed number of rows and number of columns of raw data.")
+            raise ValueError(
+                "'rank' must be positive and not exceed number of rows and number of columns of raw data."
+            )
         my_rank = rank
 
     # Sliding-window DMD yields fewer rows than the input; synthesize dates.
@@ -86,14 +97,18 @@ def _dmd_dimred(
             X,
             dmd_rolling_window=dmd_rolling_window,
             dmd_stride=dmd_stride,
-            rank=my_rank
+            rank=my_rank,
         )
     )
-    res = DimredResults(df=df_dimred,
-                        dimred='dmd',
-                        rank_selection_method=rank_selection_method,
-                        rank=my_rank, dmd_stride=dmd_stride, dmd_rolling_window=dmd_rolling_window)
-    if rank_selection_method in ['explained_variance', 'entropy']:
+    res = DimredResults(
+        df=df_dimred,
+        dimred="dmd",
+        rank_selection_method=rank_selection_method,
+        rank=my_rank,
+        dmd_stride=dmd_stride,
+        dmd_rolling_window=dmd_rolling_window,
+    )
+    if rank_selection_method in ["explained_variance", "entropy"]:
         res.threshold = threshold
     return res
 
@@ -119,16 +134,16 @@ def _dmd_generator(df: pl.DataFrame, params: dict):
         common._user_specified_rank_generator,
         common._entropy_param_generator,
         common._explained_variance_param_generator,
-        common._svht_param_generator
+        common._svht_param_generator,
     ]
-    if 'dmd' in params['algo']['dimred']:
-        for dmd_rolling_window in params['algo']['dmd_rolling_window']:
-            for dmd_stride in params['algo']['dmd_stride']:
+    if "dmd" in params["algo"]["dimred"]:
+        for dmd_rolling_window in params["algo"]["dmd_rolling_window"]:
+            for dmd_stride in params["algo"]["dmd_stride"]:
                 for handler in rank_generators:
                     for d in handler(params):
-                        d['dimred'] = 'dmd'
-                        d['dmd_rolling_window'] = dmd_rolling_window
-                        d['dmd_stride'] = dmd_stride
+                        d["dimred"] = "dmd"
+                        d["dmd_rolling_window"] = dmd_rolling_window
+                        d["dmd_stride"] = dmd_stride
                         yield _dmd_dimred(df, **d)
 
 
@@ -136,10 +151,9 @@ def _dmd_generator(df: pl.DataFrame, params: dict):
 # DMD IMPLEMENTATION
 #####################
 
+
 def _dmd(
-    X1: np.ndarray,
-    X2: np.ndarray,
-    rank: int = None
+    X1: np.ndarray, X2: np.ndarray, rank: int = None
 ) -> Tuple[np.ndarray, np.ndarray]:
     """
     Perform Dynamic Mode Decomposition (DMD) on the input matrices X1 and X2.
@@ -175,9 +189,7 @@ def _dmd(
 
 
 def _extract_enriched_dmd_features(
-    X1: np.ndarray,
-    X2: np.ndarray,
-    rank: int = 3
+    X1: np.ndarray, X2: np.ndarray, rank: int = 3
 ) -> np.ndarray:
     """
     This is a heuristic of Babis' with good intuition
@@ -209,20 +221,14 @@ def _extract_enriched_dmd_features(
     log_amplitudes = np.log1p(mode_amplitudes)  # log(1 + amplitude)
     sv = np.linalg.svd(X1, compute_uv=False)
     sv_trunc = sv[:rank] if len(sv) >= rank else sv  # handle short array
-    features = np.hstack([
-        np.real(eigenvalues),
-        np.imag(eigenvalues),
-        log_amplitudes,
-        sv_trunc
-    ])
+    features = np.hstack(
+        [np.real(eigenvalues), np.imag(eigenvalues), log_amplitudes, sv_trunc]
+    )
     return features
 
 
 def _sliding_window_features(
-    data: np.ndarray,
-    dmd_rolling_window: int = 30,
-    dmd_stride: int = 3,
-    rank: int = 3
+    data: np.ndarray, dmd_rolling_window: int = 30, dmd_stride: int = 3, rank: int = 3
 ) -> np.ndarray:
     """
     Slide a window over 'data', collecting one DMD feature vector per window.
@@ -245,8 +251,8 @@ def _sliding_window_features(
     features_list = []
     # We'll go up to T - dmd_rolling_window (inclusive)
     for start in range(0, T - dmd_rolling_window + 1, dmd_stride):
-        X1 = data[start: start + dmd_rolling_window - 1, :]
-        X2 = data[start + 1: start + dmd_rolling_window, :]
+        X1 = data[start : start + dmd_rolling_window - 1, :]
+        X2 = data[start + 1 : start + dmd_rolling_window, :]
         feat = _extract_enriched_dmd_features(X1, X2, rank=rank)
         features_list.append(feat)
     return np.array(features_list)
@@ -256,12 +262,13 @@ def _sliding_window_features(
 # DMD RANK SELECTOR
 #################
 
+
 def _dmd_rank_over_time(
     data: np.ndarray,
     dmd_rolling_window: int = 30,
     dmd_stride: int = 3,
     threshold: float = 0.95,
-    method: Literal['entropy', 'explained_variance'] = 'entropy'
+    method: Literal["entropy", "explained_variance"] = "entropy",
 ) -> list:
     """
     Computes the optimal ranks of rolling windows of data with the specified
@@ -289,9 +296,9 @@ def _dmd_rank_over_time(
         Optimal ranks using requested method for each rolling window.
     """
     handlers = {
-        'entropy': common._rank_by_entropy,
-        'explained_variance': common._rank_by_explained_variance,
-        'svht': common._rank_by_svht
+        "entropy": common._rank_by_entropy,
+        "explained_variance": common._rank_by_explained_variance,
+        "svht": common._rank_by_svht,
     }
     handler = handlers.get(method, None)
     if handler is None:
@@ -300,11 +307,11 @@ def _dmd_rank_over_time(
     T = data.shape[0]
     ranks = []
     for start in range(0, T - dmd_rolling_window + 1, dmd_stride):
-        X1 = data[start:start + dmd_rolling_window - 1, :]
+        X1 = data[start : start + dmd_rolling_window - 1, :]
         _, Sigma, _ = np.linalg.svd(X1, full_matrices=False)
         ranks.append(
             handler(
-                eigvals=Sigma ** 2,
+                eigvals=Sigma**2,
                 threshold=threshold,
                 row=X1.shape[0],
                 column=X1.shape[1],

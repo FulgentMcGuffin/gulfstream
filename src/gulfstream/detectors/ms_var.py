@@ -62,9 +62,13 @@ def fit_hamilton_ms_var(
 
     obs = series[1:]
     lag = series[:-1]
-    best = _best_em(obs, lag, _primary_weights(obs, lag, states, random_state), max_iter)
+    best = _best_em(
+        obs, lag, _primary_weights(obs, lag, states, random_state), max_iter
+    )
     if best is None:
-        best = _best_em(obs, lag, _fallback_weights(obs, states, random_state), max_iter)
+        best = _best_em(
+            obs, lag, _fallback_weights(obs, states, random_state), max_iter
+        )
     if best is None:
         logger.warning("MS-VAR EM did not return a fit; using k-means on the PCs.")
         return _empty_fit(_kmeans_labels(series, states, random_state), states, k)
@@ -249,7 +253,9 @@ def _fallback_weights(
             hard[cut:] = 1
             starts.append(_one_hot(hard, states))
         return starts
-    hard = KMeans(n_clusters=states, n_init=10, random_state=random_state).fit_predict(obs)
+    hard = KMeans(n_clusters=states, n_init=10, random_state=random_state).fit_predict(
+        obs
+    )
     return [_one_hot(np.asarray(hard, dtype=int), states)]
 
 
@@ -324,15 +330,13 @@ def _spd(cov: np.ndarray, floor: float = 1e-6) -> np.ndarray:
     return sym
 
 
-def _kmeans_labels(
-    y: np.ndarray, states: int, random_state: int | None
-) -> np.ndarray:
+def _kmeans_labels(y: np.ndarray, states: int, random_state: int | None) -> np.ndarray:
     if len(y) == 0 or y.shape[1] == 0:
         return np.zeros(len(y), dtype=int)
     clusters = min(states, len(y))
-    labels = KMeans(n_clusters=clusters, n_init=10, random_state=random_state).fit_predict(
-        y
-    )
+    labels = KMeans(
+        n_clusters=clusters, n_init=10, random_state=random_state
+    ).fit_predict(y)
     return np.asarray(labels, dtype=int)
 
 

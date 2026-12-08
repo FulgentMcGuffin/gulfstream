@@ -6,6 +6,7 @@ training loop, for consistency with :func:`gulfstream.detectors.tft.train_tft`.
 Trains a multi-output TCN to predict the next row of a (possibly
 multivariate) series from a fixed-length window of prior rows.
 """
+
 from __future__ import annotations
 
 import logging
@@ -26,7 +27,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_NUM_CHANNELS = [25] * 7
 
 
-def build_sequences(df: pl.DataFrame, seq_length: int = 30) -> tuple[np.ndarray, np.ndarray]:
+def build_sequences(
+    df: pl.DataFrame, seq_length: int = 30
+) -> tuple[np.ndarray, np.ndarray]:
     """Windowed ``(X, y)`` pairs: ``seq_length`` rows predict the next row.
 
     Args:
@@ -72,7 +75,12 @@ class TCNForecastModule(lightning_pl.LightningModule):
         super().__init__()
         self.save_hyperparameters()
         channels = num_channels or DEFAULT_NUM_CHANNELS
-        self.tcn = TCN(num_inputs=num_inputs, num_channels=channels, kernel_size=kernel_size, dropout=dropout)
+        self.tcn = TCN(
+            num_inputs=num_inputs,
+            num_channels=channels,
+            kernel_size=kernel_size,
+            dropout=dropout,
+        )
         self.head = nn.Linear(channels[-1], num_inputs)
         self.criterion = nn.MSELoss()
 
@@ -82,7 +90,9 @@ class TCNForecastModule(lightning_pl.LightningModule):
         out = self.tcn(x)  # (batch, channels[-1], seq_length)
         return self.head(out[:, :, -1])
 
-    def training_step(self, batch: tuple[torch.Tensor, torch.Tensor], batch_idx: int) -> torch.Tensor:
+    def training_step(
+        self, batch: tuple[torch.Tensor, torch.Tensor], batch_idx: int
+    ) -> torch.Tensor:
         x, y = batch
         loss = self.criterion(self(x), y)
         self.log("train_loss", loss, prog_bar=False)
@@ -140,7 +150,9 @@ def fit_tcn_forecast(
     X, y = build_sequences(df, seq_length)
     n = X.shape[0]
     if n < 2:
-        raise ValueError(f"Need at least 2 windows (got {n}); increase data or shrink seq_length.")
+        raise ValueError(
+            f"Need at least 2 windows (got {n}); increase data or shrink seq_length."
+        )
     train_size = max(1, int(n * train_split))
 
     train_ds = torch.utils.data.TensorDataset(
@@ -149,8 +161,12 @@ def fit_tcn_forecast(
     test_ds = torch.utils.data.TensorDataset(
         torch.from_numpy(X[train_size:]), torch.from_numpy(y[train_size:])
     )
-    train_loader = torch.utils.data.DataLoader(train_ds, batch_size=batch_size, shuffle=True)
-    test_loader = torch.utils.data.DataLoader(test_ds, batch_size=batch_size, shuffle=False)
+    train_loader = torch.utils.data.DataLoader(
+        train_ds, batch_size=batch_size, shuffle=True
+    )
+    test_loader = torch.utils.data.DataLoader(
+        test_ds, batch_size=batch_size, shuffle=False
+    )
 
     module = TCNForecastModule(
         num_inputs=X.shape[2],
@@ -177,7 +193,9 @@ def fit_tcn_forecast(
             preds.append(module(xb).numpy())
             actuals.append(yb.numpy())
     predictions = np.concatenate(preds, axis=0) if preds else np.empty((0, X.shape[2]))
-    actual_arr = np.concatenate(actuals, axis=0) if actuals else np.empty((0, X.shape[2]))
+    actual_arr = (
+        np.concatenate(actuals, axis=0) if actuals else np.empty((0, X.shape[2]))
+    )
 
     metrics: dict[str, float] = {}
     if predictions.shape[0] > 0:
@@ -187,7 +205,9 @@ def fit_tcn_forecast(
         metrics["rmse"] = float(np.sqrt(mean_squared_error(actual_arr, predictions)))
         logger.info("TCN forecast: MAE=%.4f RMSE=%.4f", metrics["mae"], metrics["rmse"])
     else:
-        logger.warning("No held-out windows (train_split=%s left none for test).", train_split)
+        logger.warning(
+            "No held-out windows (train_split=%s left none for test).", train_split
+        )
 
     return TCNForecastResult(
         module=module,

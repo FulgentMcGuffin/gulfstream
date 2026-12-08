@@ -1,4 +1,5 @@
 """Joint breakpoints across a panel of series groups."""
+
 from __future__ import annotations
 
 import copy
@@ -64,7 +65,9 @@ def _consensus_bkpts(
     """Cluster breakpoints across groups within ``tolerance``; apply combine rule."""
     n_groups = max(len(group_bkpts), 1)
     # Flatten all candidates
-    all_pts = sorted({int(b) for pts in group_bkpts.values() for b in pts if 0 < int(b) < length})
+    all_pts = sorted(
+        {int(b) for pts in group_bkpts.values() for b in pts if 0 < int(b) < length}
+    )
     if not all_pts:
         return [], {}
 

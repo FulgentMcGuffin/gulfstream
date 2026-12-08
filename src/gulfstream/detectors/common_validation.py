@@ -1,4 +1,5 @@
 """Shared input validators for classical regime detection methods."""
+
 from __future__ import annotations
 
 import logging

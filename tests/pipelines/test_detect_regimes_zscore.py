@@ -1,4 +1,5 @@
 """Single-combination Graph 1 returns the grid result with opt-in fields."""
+
 from datetime import date, timedelta
 
 import numpy as np

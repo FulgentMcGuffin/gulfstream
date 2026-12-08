@@ -1,4 +1,5 @@
 """Breakpoint index / date conversions and regime interval helpers."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -58,15 +59,21 @@ def get_regime_intervals(bkpt_hierarchy: dict, index) -> pl.DataFrame:
                 "Regime": i,
             }
         )
-    return pl.DataFrame(rows) if rows else pl.DataFrame(
-        schema={"Start": pl.Object, "End": pl.Object, "Regime": pl.Int64}
+    return (
+        pl.DataFrame(rows)
+        if rows
+        else pl.DataFrame(
+            schema={"Start": pl.Object, "End": pl.Object, "Regime": pl.Int64}
+        )
     )
 
 
 def get_regime_intervals_from_labels(labels: list[int], index) -> pl.DataFrame:
     """Build intervals from a contiguous label sequence."""
     if not labels:
-        return pl.DataFrame(schema={"Start": pl.Object, "End": pl.Object, "Regime": pl.Int64})
+        return pl.DataFrame(
+            schema={"Start": pl.Object, "End": pl.Object, "Regime": pl.Int64}
+        )
     rows = []
     start = 0
     current = labels[0]
@@ -75,7 +82,9 @@ def get_regime_intervals_from_labels(labels: list[int], index) -> pl.DataFrame:
             rows.append({"Start": index[start], "End": index[i - 1], "Regime": current})
             start = i
             current = labels[i]
-    rows.append({"Start": index[start], "End": index[len(labels) - 1], "Regime": current})
+    rows.append(
+        {"Start": index[start], "End": index[len(labels) - 1], "Regime": current}
+    )
     return pl.DataFrame(rows)
 
 
@@ -171,6 +180,7 @@ def convert_results(
 
 def _shift_algo_results(res: SegmentResults, start: int) -> SegmentResults:
     """Add start offset to all breakpoint indices (targeted retrain)."""
+
     def shift_list(xs: list[int]) -> list[int]:
         return [x + start for x in xs]
 

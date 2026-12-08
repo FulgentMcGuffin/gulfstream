@@ -1,4 +1,5 @@
 """Incremental / streaming Graph 1 (expanding or rolling windows)."""
+
 from __future__ import annotations
 
 import copy

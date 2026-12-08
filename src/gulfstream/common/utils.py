@@ -1,4 +1,5 @@
 """Shared utilities for the gulfstream regime pipeline."""
+
 from __future__ import annotations
 
 import logging

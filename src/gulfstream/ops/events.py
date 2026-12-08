@@ -1,4 +1,5 @@
 """Dashboard-friendly NDJSON event stream for gulfstream runs."""
+
 from __future__ import annotations
 
 import json

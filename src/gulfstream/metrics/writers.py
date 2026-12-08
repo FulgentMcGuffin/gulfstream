@@ -1,4 +1,5 @@
 """Minimal results writers (display/write stubs for core path)."""
+
 from __future__ import annotations
 
 import logging
@@ -28,7 +29,9 @@ def write_results_header(params: dict, results_writer) -> dict:
         "n_bkpts": None,
         "n_invalid": None,
     }
-    pd.DataFrame([template]).to_excel(results_writer, sheet_name="Parameters", index=False)
+    pd.DataFrame([template]).to_excel(
+        results_writer, sheet_name="Parameters", index=False
+    )
     return template
 
 
@@ -179,7 +182,9 @@ def export_breakpoint_excel(
     with pd.ExcelWriter(path, engine="openpyxl") as writer:
         pd.DataFrame(bkpt_rows).to_excel(writer, sheet_name="Breakpoints", index=False)
         pd.DataFrame(ci_rows).to_excel(writer, sheet_name="CI", index=False)
-        pd.DataFrame(support_rows).to_excel(writer, sheet_name="PanelSupport", index=False)
+        pd.DataFrame(support_rows).to_excel(
+            writer, sheet_name="PanelSupport", index=False
+        )
         meta.to_excel(writer, sheet_name="Meta", index=False)
 
     logger.info("Exported breakpoint workbook to %s", path)

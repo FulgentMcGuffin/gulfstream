@@ -62,7 +62,9 @@ def test_unknown_method_is_rejected() -> None:
         ms_var_predict_regimes(series, regimes=2, ms_var_n_pc=2, ms_var_method="nope")
 
 
-def test_stacked_hmm_fits_a_diagonal_gaussian_hmm(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_stacked_hmm_fits_a_diagonal_gaussian_hmm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     seen: dict[str, object] = {}
 
     class _FakeHMM:
@@ -97,9 +99,7 @@ def test_hamilton_does_not_fit_a_gaussian_hmm(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr("hmmlearn.hmm.GaussianHMM", _boom)
     series = np.random.default_rng(0).normal(size=(6, 2))
-    result = ms_var_predict_regimes(
-        series, regimes=2, ms_var_n_pc=2, random_state=0
-    )
+    result = ms_var_predict_regimes(series, regimes=2, ms_var_n_pc=2, random_state=0)
     assert len(result.labels) == 6
 
 

@@ -1,4 +1,5 @@
 """Clustering-based dimred: Bayesian GMM, k-means, HDBSCAN, OPTICS."""
+
 from __future__ import annotations
 
 import math
@@ -115,7 +116,9 @@ def _hdbscan_generator(df: pl.DataFrame, params: dict):
     for min_cluster_size in params["algo"].get("hdbscan_min_cluster_size", [5]):
         for min_samples in params["algo"].get("hdbscan_min_samples", [None]):
             for metric in params["algo"].get("hdbscan_metric", ["euclidean"]):
-                for eps in params["algo"].get("hdbscan_cluster_selection_epsilon", [0.0]):
+                for eps in params["algo"].get(
+                    "hdbscan_cluster_selection_epsilon", [0.0]
+                ):
                     for method in params["algo"].get(
                         "hdbscan_cluster_selection_method", ["eom"]
                     ):

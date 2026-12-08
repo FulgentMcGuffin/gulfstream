@@ -1,4 +1,5 @@
 """Graph 2 targeted retrain loop around a single Graph 1 segmentation."""
+
 from __future__ import annotations
 
 import copy
@@ -108,7 +109,10 @@ def _targeted_retrain_once(
     }
     # Slice runs should not recurse into robustness/stability.
     if "robustness" in run_params:
-        run_params["robustness"] = {**(run_params["robustness"] or {}), "enabled": False}
+        run_params["robustness"] = {
+            **(run_params["robustness"] or {}),
+            "enabled": False,
+        }
     if "stability" in run_params:
         run_params["stability"] = {**(run_params["stability"] or {}), "enabled": False}
 
@@ -123,7 +127,9 @@ def _targeted_retrain_once(
 
 
 def _targeted_retrain(df_full: pl.DataFrame, params: dict) -> SegmentResults | None:
-    with logging_config.LoggingContext(params["log"]["dir"], log_level=params["log"]["level"]):
+    with logging_config.LoggingContext(
+        params["log"]["dir"], log_level=params["log"]["level"]
+    ):
         interactive = bool(params["retrain"]["interactive"])
         regimes_df = _resolve_regimes_df(params["retrain"].get("regimes_df"))
         test = _test_choice(params)
@@ -192,7 +198,9 @@ def _targeted_retrain(df_full: pl.DataFrame, params: dict) -> SegmentResults | N
                 regime = int(worst_index[1])
                 k = min(num_worst_features, loss_matrix.shape[0])
                 worst_features_idx = np.argpartition(loss_matrix[:, regime], -k)[-k:]
-                target_features = [frames.feature_columns(df_filtered)[i] for i in worst_features_idx]
+                target_features = [
+                    frames.feature_columns(df_filtered)[i] for i in worst_features_idx
+                ]
 
                 print(
                     f"Retraining in regime {regime} with features "
@@ -226,8 +234,7 @@ def _targeted_retrain(df_full: pl.DataFrame, params: dict) -> SegmentResults | N
                     bkpt_index_dict, local_hierarchy, start, end
                 )
                 bkpt_hierarchy = {
-                    date_list[b]: int(lvl)
-                    for b, lvl in sorted(bkpt_index_dict.items())
+                    date_list[b]: int(lvl) for b, lvl in sorted(bkpt_index_dict.items())
                 }
                 print("Current breakpoint hierarchy: ")
                 print(json.dumps(bkpt_hierarchy, indent=4))
@@ -244,7 +251,9 @@ def _targeted_retrain(df_full: pl.DataFrame, params: dict) -> SegmentResults | N
                 collected_plots[f"retrain_iteration_{iters}"] = heatmap
         else:
             quits = ["q", "quit", "exit", "stop"]
-            regime_raw = _get_user_requested_regime(processed_bkpts, int(worst_index[1]))
+            regime_raw = _get_user_requested_regime(
+                processed_bkpts, int(worst_index[1])
+            )
             regime: int | str = int(regime_raw) if regime_raw.isdigit() else regime_raw
             while regime not in quits:
                 assert isinstance(regime, int)
@@ -267,7 +276,9 @@ def _targeted_retrain(df_full: pl.DataFrame, params: dict) -> SegmentResults | N
                 print(f"Done retraining in regime {regime}.")
 
                 if len(proc_res.bkpts) == 0:
-                    print(f"Failed to find a breakpoint in the requested regime {regime}.")
+                    print(
+                        f"Failed to find a breakpoint in the requested regime {regime}."
+                    )
 
                 unprocessed_bkpts.extend(unproc_res.bkpts)
                 invalid_bkpts.extend(unproc_res.invalid_bkpts)
@@ -279,8 +290,7 @@ def _targeted_retrain(df_full: pl.DataFrame, params: dict) -> SegmentResults | N
                     bkpt_index_dict, local_hierarchy, start, end
                 )
                 bkpt_hierarchy = {
-                    date_list[b]: int(lvl)
-                    for b, lvl in sorted(bkpt_index_dict.items())
+                    date_list[b]: int(lvl) for b, lvl in sorted(bkpt_index_dict.items())
                 }
                 print("Current breakpoint hierarchy: ")
                 print(json.dumps(bkpt_hierarchy, indent=4))
@@ -335,5 +345,7 @@ def run_graph2(df: pl.DataFrame, params: dict) -> SegmentResults | None:
     try:
         params = apply_bkpt_selection(df, params)
     except Exception:
-        logger.exception("bkpt_selection stage failed; continuing with configured algo.regimes.")
+        logger.exception(
+            "bkpt_selection stage failed; continuing with configured algo.regimes."
+        )
     return _targeted_retrain(df, params)

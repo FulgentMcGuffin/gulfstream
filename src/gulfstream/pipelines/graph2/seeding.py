@@ -1,4 +1,5 @@
 """Seed regimes resolution and Graph 1 → Graph 2 regimes_df conversion."""
+
 from __future__ import annotations
 
 import logging
@@ -12,9 +13,9 @@ from gulfstream.common.results import SegmentResults
 from gulfstream.detection.time_index import (
     REGIMES_P_VALUE_COLUMN,
     REGIMES_STAT_COLUMN,
-    stat_pair,
-    regimes_df_to_bkpts as _regimes_df_to_bkpts,
 )
+from gulfstream.detection.time_index import regimes_df_to_bkpts as _regimes_df_to_bkpts
+from gulfstream.detection.time_index import stat_pair
 from gulfstream.features import names as feature_name_resolution
 
 logger = logging.getLogger(__name__)
@@ -46,8 +47,7 @@ def seed_regimes_from_results(df: pl.DataFrame, res: SegmentResults) -> pl.DataF
     n = len(dates)
     bkpts = sorted(int(b) for b in (res.bkpts or []) if 0 < int(b) < n)
     hierarchy = {
-        int(k): int(v)
-        for k, v in (res.hierarchy or {b: 1 for b in bkpts}).items()
+        int(k): int(v) for k, v in (res.hierarchy or {b: 1 for b in bkpts}).items()
     }
     pairs = {b: stat_pair((res.stats or {}).get(b)) for b in bkpts}
     carry_stats = any(pair is not None for pair in pairs.values())
@@ -79,7 +79,9 @@ def seed_regimes_from_results(df: pl.DataFrame, res: SegmentResults) -> pl.DataF
     return pl.DataFrame(rows)
 
 
-def _resolve_regimes_df(spec: Any, project_root: Path | None = None) -> pl.DataFrame | None:
+def _resolve_regimes_df(
+    spec: Any, project_root: Path | None = None
+) -> pl.DataFrame | None:
     """Load seed regimes from null / path / CSV / records / DataFrame."""
     if spec is None:
         return None

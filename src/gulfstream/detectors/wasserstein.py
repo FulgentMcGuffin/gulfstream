@@ -1,28 +1,30 @@
 from __future__ import annotations
+
 """
 Regime detection via Wasserstein clustering.
 
 Some of this code is taken from: https://github.com/Yubo02/Wasserstein-K-means
 Many ideas and algorithms are from: https://hal.science/hal-01827184/
 """
-import polars as pl
-import numpy as np
-from typing import Tuple, Callable
-import math
 import logging
-import torch
+import math
 from dataclasses import dataclass, field
+from typing import Callable, Tuple
+
+import numpy as np
+import polars as pl
+import torch
 from sklearn.metrics import silhouette_score
 
-from gulfstream.common import frames
-from gulfstream.common import utils
+from gulfstream.common import frames, utils
 from gulfstream.common.results import AlgoResults
 from gulfstream.detectors import common_validation as common
 
 logger = logging.getLogger(__name__)
 
 try:
-    from pykeops.torch import generic_sum, generic_logsumexp
+    from pykeops.torch import generic_logsumexp, generic_sum
+
     BACKEND = "keops"  # Efficient GPU backend, which scales up to ~100,000 samples.
 except ImportError:
     BACKEND = "pytorch"  # Vanilla torch backend. Beware of memory overflows above ~10,000 samples.
@@ -34,6 +36,7 @@ class Distribution:
     Minimal version of the Distribution class from Babis' source directory.
     Since all we need are the container properties, making this a dataclass.
     """
+
     support: torch.Tensor
     weights: torch.Tensor = field(default_factory=lambda: torch.tensor([]))
 
@@ -50,6 +53,7 @@ class Distribution:
 # Main function.
 # ============================================================
 
+
 def wasserstein_clustering_predict_regimes(
     df: pl.DataFrame,
     wass_window: int,
@@ -57,7 +61,7 @@ def wasserstein_clustering_predict_regimes(
     regimes: int = None,
     distances: np.ndarray = None,
     opt_transport_reg: float = 0.001,
-    **kwargs
+    **kwargs,
 ) -> AlgoResults:
     """
     Find regimes by Wasserstein clustering.
@@ -99,17 +103,19 @@ def wass_clustering_param_generator(params: dict):
     """
     Yield all valid combinations of parameters for Wasserstein clustering regime detection.
     """
-    if 'wasserstein' in params['algo']['regime_detection_algorithm']:
-        for wass_window in params['algo']['wass_window']:
-            for wass_stride in params['algo']['wass_stride']:
-                for regimes in params['algo'].get('regimes', [None]):
-                    for opt_transport_reg in params['algo'].get('opt_transport_reg', [0.001]):
+    if "wasserstein" in params["algo"]["regime_detection_algorithm"]:
+        for wass_window in params["algo"]["wass_window"]:
+            for wass_stride in params["algo"]["wass_stride"]:
+                for regimes in params["algo"].get("regimes", [None]):
+                    for opt_transport_reg in params["algo"].get(
+                        "opt_transport_reg", [0.001]
+                    ):
                         yield {
-                            'regime_detection_algorithm': 'wasserstein',
-                            'wass_window': wass_window,
-                            'wass_stride': wass_stride,
-                            'regimes': regimes,
-                            'opt_transport_reg': opt_transport_reg
+                            "regime_detection_algorithm": "wasserstein",
+                            "wass_window": wass_window,
+                            "wass_stride": wass_stride,
+                            "regimes": regimes,
+                            "opt_transport_reg": opt_transport_reg,
                         }
 
 
@@ -121,10 +127,10 @@ def wass_params_printout() -> dict:
     the format "algoname_paramname".
     """
     return {
-        'wasserstein_wass_window': ['rolling window size'],
-        'wasserstein_wass_stride': ['stride for rolling window'],
-        'wasserstein_regimes': ['number of regimes'],
-        'wasserstein_opt_transport_reg': ['optimal transport regularization']
+        "wasserstein_wass_window": ["rolling window size"],
+        "wasserstein_wass_stride": ["stride for rolling window"],
+        "wasserstein_regimes": ["number of regimes"],
+        "wasserstein_opt_transport_reg": ["optimal transport regularization"],
     }
 
 
@@ -132,13 +138,18 @@ def wass_params_printout() -> dict:
 # INPUT VALIDATION
 # ============================================================
 
+
 def _valid_window(algo_params: dict) -> bool:
-    window = algo_params.get('wass_window')
+    window = algo_params.get("wass_window")
     if window is None:
-        logger.error("'wass_window' (list[int]) in 'algo' must be provided for Wasserstein clustering.")
+        logger.error(
+            "'wass_window' (list[int]) in 'algo' must be provided for Wasserstein clustering."
+        )
         return False
     elif not isinstance(window, list):
-        logger.error("'wass_window' in 'algo' must be type list[int]. Got type %s.", type(window))
+        logger.error(
+            "'wass_window' in 'algo' must be type list[int]. Got type %s.", type(window)
+        )
         return False
     elif not all(isinstance(x, int) and x > 0 for x in window):
         logger.error("All entries of 'wass_window' must be positive integers.")
@@ -147,12 +158,16 @@ def _valid_window(algo_params: dict) -> bool:
 
 
 def _valid_stride(algo_params: dict) -> bool:
-    stride = algo_params.get('wass_stride')
+    stride = algo_params.get("wass_stride")
     if stride is None:
-        logger.error("'wass_stride' (list[int]) in 'algo' must be provided for Wasserstein clustering.")
+        logger.error(
+            "'wass_stride' (list[int]) in 'algo' must be provided for Wasserstein clustering."
+        )
         return False
     elif not isinstance(stride, list):
-        logger.error("'wass_stride' in 'algo' must be type list[int]. Got type %s.", type(stride))
+        logger.error(
+            "'wass_stride' in 'algo' must be type list[int]. Got type %s.", type(stride)
+        )
         return False
     elif not all(isinstance(x, int) and x > 0 for x in stride):
         logger.error("All entries of 'wass_stride' must be positive integers.")
@@ -161,11 +176,14 @@ def _valid_stride(algo_params: dict) -> bool:
 
 
 def _valid_opt_transport_reg(algo_params: dict) -> bool:
-    reg = algo_params.get('opt_transport_reg')
+    reg = algo_params.get("opt_transport_reg")
     if reg is None:
         return True  # Optional parameter.
     elif not isinstance(reg, list):
-        logger.error("'opt_transport_reg' in 'algo' must be type list[float]. Got type %s.", type(reg))
+        logger.error(
+            "'opt_transport_reg' in 'algo' must be type list[float]. Got type %s.",
+            type(reg),
+        )
         return False
     elif not all(isinstance(x, (int, float)) and x >= 0 for x in reg):
         logger.error("All entries of 'opt_transport_reg' must be non-negative floats.")
@@ -194,7 +212,10 @@ def wass_input_validator(algo_params: dict) -> bool:
 # HELPERS
 # ============================================================
 
-def _get_lifted_single(df: pl.DataFrame, m: int, window: int, stride: int) -> pl.DataFrame:
+
+def _get_lifted_single(
+    df: pl.DataFrame, m: int, window: int, stride: int
+) -> pl.DataFrame:
     """
     Get a slice of df between rows stride*(m-1) and stride*(m-1)+window.
     """
@@ -204,7 +225,9 @@ def _get_lifted_single(df: pl.DataFrame, m: int, window: int, stride: int) -> pl
     return frames.slice_rows(df, start_index, end_index)
 
 
-def lift_datastream(datastream: pl.DataFrame, window: int, stride: int) -> list[pl.DataFrame]:
+def lift_datastream(
+    datastream: pl.DataFrame, window: int, stride: int
+) -> list[pl.DataFrame]:
     """
     Given a datastream, perform lifting as in https://arxiv.org/abs/2310.01285
     using the sliding window lift.
@@ -218,7 +241,9 @@ def lift_datastream(datastream: pl.DataFrame, window: int, stride: int) -> list[
     return raw_distributions
 
 
-def get_lifted_indices(df: pl.DataFrame, m: int, window: int, stride: int) -> Tuple[int, int]:
+def get_lifted_indices(
+    df: pl.DataFrame, m: int, window: int, stride: int
+) -> Tuple[int, int]:
     """
     Return the start and end indices of df for the lifted slice from _get_lifted_single().
     """
@@ -227,7 +252,9 @@ def get_lifted_indices(df: pl.DataFrame, m: int, window: int, stride: int) -> Tu
     return start_index, end_index
 
 
-def process_distributions(raw_distributions: list[pl.DataFrame], keep_top: int = None) -> list[Distribution]:
+def process_distributions(
+    raw_distributions: list[pl.DataFrame], keep_top: int = None
+) -> list[Distribution]:
     """
     Convert the dataframes in raw_distributions into Distribution objects.
     Use only the first keep_top dataframes if keep_top is not None.
@@ -239,14 +266,18 @@ def process_distributions(raw_distributions: list[pl.DataFrame], keep_top: int =
     distrib = []
     for i in range(n_distributions):
         n_samples = raw_distributions[i].height
-        support = torch.tensor(frames.to_numpy(raw_distributions[i]), dtype=torch.float32)
+        support = torch.tensor(
+            frames.to_numpy(raw_distributions[i]), dtype=torch.float32
+        )
         weights = torch.ones(n_samples) / n_samples
         new_distrib = Distribution(support, weights)
         distrib.append(new_distrib)
     return distrib
 
 
-def compute_distances(distributions: list[Distribution], reg: float = 0.001) -> np.ndarray:
+def compute_distances(
+    distributions: list[Distribution], reg: float = 0.001
+) -> np.ndarray:
     """
     Return matrix of Wasserstein distances between the distributions.
     """
@@ -259,16 +290,13 @@ def compute_distances(distributions: list[Distribution], reg: float = 0.001) -> 
                 distributions[j].support,
                 distributions[i].weights,
                 distributions[i].support,
-                eps=reg
+                eps=reg,
             )[0]
     return distance_matrix + distance_matrix.T
 
 
 def recover_labels(
-    df: pl.DataFrame,
-    condensed_labels: list[int],
-    window: int,
-    stride: int
+    df: pl.DataFrame, condensed_labels: list[int], window: int, stride: int
 ) -> list[int]:
     """
     Convert from condensed labels for the lifted data into labels for the original data df.
@@ -286,19 +314,21 @@ def recover_labels(
     first_minus_one = bad_indices[0] if bad_indices.size > 0 else len(labels)
     if first_minus_one < len(labels):
         if first_minus_one > 0:
-            logger.warning("Some labels are invalid. Assigning last valid label to all labels past the first invalid.")
+            logger.warning(
+                "Some labels are invalid. Assigning last valid label to all labels past the first invalid."
+            )
             labels[first_minus_one:] = labels[first_minus_one - 1]
         else:
-            logger.warning("All labels are invalid. There is probably a bug. Assigning label 0 to all.")
+            logger.warning(
+                "All labels are invalid. There is probably a bug. Assigning label 0 to all."
+            )
             labels[:] = 0
 
     return labels.tolist()
 
 
 def _determine_optimal_clusters_silhouette(
-    distributions: list[Distribution],
-    distances: np.ndarray,
-    max_clusters: int = 10
+    distributions: list[Distribution], distances: np.ndarray, max_clusters: int = 10
 ) -> int:
     """
     Return the optimal number of clusters using silhouette scores.
@@ -309,9 +339,13 @@ def _determine_optimal_clusters_silhouette(
         cluster_labels = _cluster_wasserstein_using_distributions_known_clusters(
             distributions, n_clusters, distances
         )
-        silhouette_avg = silhouette_score(distances, cluster_labels, metric='precomputed')
+        silhouette_avg = silhouette_score(
+            distances, cluster_labels, metric="precomputed"
+        )
         silhouette_scores.append(silhouette_avg)
-        logger.info("For %s clusters, silhouette score is %s.", n_clusters, silhouette_avg)
+        logger.info(
+            "For %s clusters, silhouette score is %s.", n_clusters, silhouette_avg
+        )
     optimal_clusters = cluster_range[np.argmax(silhouette_scores)]
     logger.info("Optimal number of clusters is %s.", optimal_clusters)
     return optimal_clusters
@@ -322,7 +356,7 @@ def _cluster_wasserstein_using_distributions_known_clusters(
     n_clusters: int,
     distance_matrix: np.ndarray,
     reg: float = 0.001,
-    kmeans_iteration_max: int = 100
+    kmeans_iteration_max: int = 100,
 ) -> list[int]:
     """
     Return class labels for Wasserstein clustering with n_clusters clusters.
@@ -347,14 +381,18 @@ def _cluster_wasserstein_using_distributions_known_clusters(
     first_centroid = distributions[ind_rand]
     centroids_distrib = _initial_plus(first_centroid, distributions, n_clusters, reg)
 
-    groups, groups_ind = _partition_into_groups_withind(distributions, centroids_distrib, reg)
+    groups, groups_ind = _partition_into_groups_withind(
+        distributions, centroids_distrib, reg
+    )
     kmeans_iteration = 0
     # Previous cluster labels. Stop early if the algorithm doesn't update the clusters.
     groups_ind0 = []
     while kmeans_iteration < kmeans_iteration_max and groups_ind != groups_ind0:
         groups_ind0 = groups_ind
         # Update the clusters.
-        groups_ind = _partition_into_groups_DWKM(distributions, distance_matrix, groups_ind, n_clusters)
+        groups_ind = _partition_into_groups_DWKM(
+            distributions, distance_matrix, groups_ind, n_clusters
+        )
         kmeans_iteration += 1
 
     # Convert to a single list of labels. Currently, each group is a list of indices.
@@ -370,7 +408,7 @@ def _initial_plus(
     chosen_random: Distribution,
     data: list[Distribution],
     num_groups: int,
-    reg: float = 0.001
+    reg: float = 0.001,
 ) -> list[Distribution]:
     """
     Return initial clusters for distance-based Wasserstein K-means (D-WKM).
@@ -387,9 +425,9 @@ def _initial_plus(
                 chosen_random.support,
                 data[i].weights,
                 data[i].support,
-                eps=reg
+                eps=reg,
             )[0]
-        probs = distances ** 2
+        probs = distances**2
         index = np.random.choice(np.arange(0, len(data)), p=probs / sum(probs))
         centroids.append(data[index])
         chosen_random = data[index]
@@ -397,9 +435,7 @@ def _initial_plus(
 
 
 def _partition_into_groups_withind(
-    data: list[Distribution],
-    centroids: list[Distribution],
-    reg: float = 0.001
+    data: list[Distribution], centroids: list[Distribution], reg: float = 0.001
 ) -> Tuple[list[list[Distribution]], list[list[int]]]:
     """
     Assign the distributions in data to the nearest clusters based on the centroids.
@@ -423,7 +459,7 @@ def _partition_into_groups_withind(
                 centroids[k].support,
                 data[i].weights,
                 data[i].support,
-                eps=reg
+                eps=reg,
             )[0]
             if dist < min_dist:
                 tmp_c = k
@@ -437,7 +473,7 @@ def _partition_into_groups_DWKM(
     data: list[Distribution],
     distance_matrix: np.ndarray,
     groups_ind0: list[int],
-    num_groups: int
+    num_groups: int,
 ) -> list[list[int]]:
     """
     Update the clustering by finding the index of the current cluster that each
@@ -447,7 +483,7 @@ def _partition_into_groups_DWKM(
     """
     groups_ind = [[] for i in range(num_groups)]
     for i in range(len(data)):
-        min_dist = float('inf')
+        min_dist = float("inf")
         for k in range(len(groups_ind0)):
             dist = _sinkhorn_divergence_cluster(groups_ind0[k], i, distance_matrix)
             if dist < min_dist:
@@ -458,9 +494,7 @@ def _partition_into_groups_DWKM(
 
 
 def _sinkhorn_divergence_cluster(
-    groups_ind_0: list[int],
-    idx: int,
-    distance_matrix: np.ndarray
+    groups_ind_0: list[int], idx: int, distance_matrix: np.ndarray
 ) -> float:
     """
     Return the average squared distance from distribution with index idx to each
@@ -478,6 +512,7 @@ def _sinkhorn_divergence_cluster(
 # SINKHORN ALGORITHM IMPLEMENTATIONS
 # ============================================================
 
+
 def _scal(alpha: torch.Tensor, f: torch.Tensor) -> torch.Tensor:
     """
     Dot (scalar) product between alpha and f. Result is a 0-dimensional tensor.
@@ -493,7 +528,9 @@ def _lse(v_ij: torch.Tensor) -> torch.Tensor:
     return V_i + (v_ij - V_i).exp().sum(1).log().view(-1, 1)
 
 
-def _sinkhorn_ops(p: int, eps: float, x: torch.Tensor, y: torch.Tensor) -> Tuple[Callable, Callable]:
+def _sinkhorn_ops(
+    p: int, eps: float, x: torch.Tensor, y: torch.Tensor
+) -> Tuple[Callable, Callable]:
     """
     Return routines S_x and S_y such that
         [S_x(f_i)]_j = -log sum_i exp(f_i - |x-y|^p / eps)
@@ -521,12 +558,18 @@ def _sinkhorn_ops(p: int, eps: float, x: torch.Tensor, y: torch.Tensor) -> Tuple
             formula = "Fj - (SqDist(Xi, Yj) / E)"
         else:
             formula = "Fj - (Powf(SqDist(Xi, Yj), R) / E)"
-            raise NotImplementedError("I should fix the derivative at 0 of Powf, in Keops's core.")
+            raise NotImplementedError(
+                "I should fix the derivative at 0 of Powf, in Keops's core."
+            )
         D = x.shape[1]  # Dimension of the ambient space (typically 2 or 3)
         routine = generic_logsumexp(
-            formula, "outi = Vx(1)",
-            "E = Pm(1)", "R = Pm(1)",
-            "Xi = Vx({})".format(D), "Yj = Vy({})".format(D), "Fj = Vy(1)",
+            formula,
+            "outi = Vx(1)",
+            "E = Pm(1)",
+            "R = Pm(1)",
+            "Xi = Vx({})".format(D),
+            "Yj = Vy({})".format(D),
+            "Fj = Vy(1)",
         )
         eps_t, r = torch.Tensor([eps]).type_as(x), torch.Tensor([p / 2]).type_as(x)
         S_x = lambda f_i: -routine(eps_t, r, x, y, f_i)
@@ -540,7 +583,7 @@ def _sinkhorn_ops(p: int, eps: float, x: torch.Tensor, y: torch.Tensor) -> Tuple
         if p == 1:
             C_e = x_y.norm(dim=2) / eps
         elif p == 2:
-            C_e = (x_y ** 2).sum(2) / eps
+            C_e = (x_y**2).sum(2) / eps
         else:
             C_e = x_y.norm(dim=2) ** (p / 2) / eps
         CT_e = C_e.t()
@@ -561,7 +604,7 @@ def sink(
     nits: int = 100,
     tol: float = 1e-3,
     assume_convergence: bool = False,
-    **kwargs
+    **kwargs,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """
     Optimal transport between probability measures with entropic regularization
@@ -643,7 +686,7 @@ def sym_sink(
     nits: int = 100,
     tol: float = 1e-3,
     assume_convergence: bool = False,
-    **kwargs
+    **kwargs,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """
     Optimal transport between probability measures with entropic regularization
@@ -727,11 +770,7 @@ def sym_sink(
 
 
 def sinkhorn_divergence(
-    alpha: torch.Tensor,
-    x: torch.Tensor,
-    beta: torch.Tensor,
-    y: torch.Tensor,
-    **params
+    alpha: torch.Tensor, x: torch.Tensor, beta: torch.Tensor, y: torch.Tensor, **params
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """
     Return the sinkhorn divergence and influence fields from regularized optimal transport.

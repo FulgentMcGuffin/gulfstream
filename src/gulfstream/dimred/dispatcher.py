@@ -1,30 +1,34 @@
 """Dimensionality reduction dispatcher."""
+
 from __future__ import annotations
 
 from typing import Iterator
 
 import polars as pl
 
-from gulfstream.dimred.classical import dmd as dmd_mod
 from gulfstream.common import frames
-from gulfstream.common.options import DimredMethod, values as option_values
+from gulfstream.common.options import DimredMethod
+from gulfstream.common.options import values as option_values
+from gulfstream.common.results import DimredResults
+from gulfstream.dimred import model_based as model_dimred
 from gulfstream.dimred.classical import autoencoder as autoencoder_mod
 from gulfstream.dimred.classical import diebold_li as diebold_li_mod
+from gulfstream.dimred.classical import dmd as dmd_mod
 from gulfstream.dimred.classical import dynamic_factor as dynamic_factor_mod
 from gulfstream.dimred.classical import fpca as fpca_mod
 from gulfstream.dimred.classical import ica as ica_mod
 from gulfstream.dimred.classical import kpca as kpca_mod
-from gulfstream.dimred import model_based as model_dimred
 from gulfstream.dimred.classical import nelson_siegel as nelson_siegel_mod
 from gulfstream.dimred.classical import pca as pca_mod
 from gulfstream.dimred.classical import sparse_robust_pca as sparse_robust_pca_mod
 from gulfstream.dimred.classical import tsne as tsne_mod
 from gulfstream.dimred.classical import umap as umap_mod
-from gulfstream.common.results import DimredResults
 
 
 def _raw_dimred(df: pl.DataFrame, **kwargs) -> DimredResults:
-    return DimredResults(df=df.clone(), dimred=DimredMethod.RAW, rank=frames.n_features(df))
+    return DimredResults(
+        df=df.clone(), dimred=DimredMethod.RAW, rank=frames.n_features(df)
+    )
 
 
 def _raw_generator(df: pl.DataFrame, params: dict):

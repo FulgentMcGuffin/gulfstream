@@ -5,6 +5,7 @@ Dispatches to :mod:`gulfstream.forecast.xgboost_forecast` or
 the full series (not per-regime) — pair with the ``zscore`` stage separately
 for a regime-conditioned view.
 """
+
 from __future__ import annotations
 
 import logging
@@ -53,7 +54,9 @@ def evaluate_forecast(
         else:
             baseline.forecast = _run_xgboost(df, cfg, future_steps)
     except Exception:
-        logger.exception("forecast stage (%s) failed; leaving baseline.forecast unset.", method)
+        logger.exception(
+            "forecast stage (%s) failed; leaving baseline.forecast unset.", method
+        )
     return baseline
 
 
@@ -68,7 +71,9 @@ def _run_xgboost(df: pl.DataFrame, cfg: dict, future_steps: int) -> dict:
         df, target, n_lags=n_lags, train_split=train_split, n_estimators=n_estimators
     )
     last_row = xgboost_forecast.latest_lag_row(df, target, n_lags)
-    future = xgboost_forecast.predict_future(result, last_row, target, n_lags, future_steps)
+    future = xgboost_forecast.predict_future(
+        result, last_row, target, n_lags, future_steps
+    )
     return {
         "method": "xgboost",
         "target": target,

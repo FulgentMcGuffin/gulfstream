@@ -3,6 +3,7 @@
 Prefer plotnine (ggplot) for statistical graphics. Callers that need
 sklearn ``plot_tree`` or networkx drawings still use matplotlib.
 """
+
 from __future__ import annotations
 
 import logging
@@ -14,9 +15,9 @@ import pandas as pd
 from plotnine import (
     aes,
     element_text,
+    geom_col,
     geom_hline,
     geom_point,
-    geom_col,
     geom_text,
     geom_tile,
     ggplot,
@@ -124,7 +125,9 @@ def ggplot_heatmap(
         long["x"], categories=list(dict.fromkeys(long["x"])), ordered=True
     )
     y_order = list(dict.fromkeys(long["y"]))
-    long["y"] = pd.Categorical(long["y"], categories=list(reversed(y_order)), ordered=True)
+    long["y"] = pd.Categorical(
+        long["y"], categories=list(reversed(y_order)), ordered=True
+    )
     if annotate and matrix.size and max(matrix.shape) <= 12:
         long["label"] = long["value"].map(lambda v: f"{v:.2f}")
     p = (
@@ -190,7 +193,9 @@ def ggplot_threshold_bars(
             "flag": ["below" if v < threshold else "above" for v in values],
         }
     )
-    df["category"] = pd.Categorical(df["category"], categories=list(categories), ordered=True)
+    df["category"] = pd.Categorical(
+        df["category"], categories=list(categories), ordered=True
+    )
     return (
         ggplot(df, aes(x="category", y="value", fill="flag"))
         + geom_col()

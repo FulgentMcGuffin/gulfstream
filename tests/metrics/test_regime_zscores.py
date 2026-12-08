@@ -1,4 +1,5 @@
 """Regime-aware z-vector whitening: shapes, normalization, and sanity checks."""
+
 from datetime import date, timedelta
 
 import numpy as np

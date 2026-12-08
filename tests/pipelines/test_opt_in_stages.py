@@ -5,6 +5,7 @@ segmentation (:func:`gulfstream.pipelines._shared.produce_all_metrics`), so
 a pass here means the config-gated stages are correctly reachable from both
 graphs without a full (slow) grid run.
 """
+
 from datetime import date, timedelta
 
 import numpy as np

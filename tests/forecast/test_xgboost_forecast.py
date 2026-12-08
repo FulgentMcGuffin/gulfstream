@@ -1,4 +1,5 @@
 """XGBoost lag-feature forecasting: feature construction, fit, and rollout."""
+
 from datetime import date, timedelta
 
 import numpy as np
@@ -23,7 +24,9 @@ def _synthetic_df() -> pl.DataFrame:
     start = date(2020, 1, 1)
     return pl.DataFrame(
         {
-            "date": pl.date_range(start, start + timedelta(days=N_ROWS - 1), eager=True),
+            "date": pl.date_range(
+                start, start + timedelta(days=N_ROWS - 1), eager=True
+            ),
             TARGET: values,
         }
     )
@@ -45,7 +48,9 @@ def test_build_lag_features_missing_target_raises():
 
 def test_fit_xgboost_forecast_produces_finite_metrics_and_matching_shapes():
     df = _synthetic_df()
-    result = fit_xgboost_forecast(df, TARGET, n_lags=N_LAGS, train_split=0.8, n_estimators=20)
+    result = fit_xgboost_forecast(
+        df, TARGET, n_lags=N_LAGS, train_split=0.8, n_estimators=20
+    )
 
     assert len(result.feature_columns) == N_LAGS
     assert result.predictions.shape == result.actuals.shape

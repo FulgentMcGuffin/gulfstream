@@ -97,7 +97,9 @@ def test_omitted_labeling_matches_explicit_quantile() -> None:
     assert garch_omitted.bkpts == garch_named.bkpts
 
 
-def test_viterbi_fits_a_univariate_gaussian_hmm(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_viterbi_fits_a_univariate_gaussian_hmm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     captured: dict[str, object] = {}
 
     class _Model:
@@ -125,7 +127,9 @@ def test_viterbi_fits_a_univariate_gaussian_hmm(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_hmm_viterbi_is_dwell_smoothed(monkeypatch: pytest.MonkeyPatch) -> None:
-    def _flicker(log_sigma: np.ndarray, n_states: int, random_state: int | None) -> np.ndarray:
+    def _flicker(
+        log_sigma: np.ndarray, n_states: int, random_state: int | None
+    ) -> np.ndarray:
         labels = np.zeros(len(log_sigma), dtype=int)
         labels[30:35] = 1
         assert n_states == 3

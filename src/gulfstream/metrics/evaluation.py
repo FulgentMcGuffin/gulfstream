@@ -1,4 +1,5 @@
 """Evaluation helpers for regime L2 losses and breakpoint matching."""
+
 from __future__ import annotations
 
 import logging
@@ -152,7 +153,11 @@ def breakpoint_precision_recall_f1(
     )
     precision = tp / len(pred_bkpts)
     recall = tp / len(true_bkpts)
-    f1 = 0.0 if precision + recall == 0 else 2 * precision * recall / (precision + recall)
+    f1 = (
+        0.0
+        if precision + recall == 0
+        else 2 * precision * recall / (precision + recall)
+    )
     return {"precision": float(precision), "recall": float(recall), "f1": float(f1)}
 
 

@@ -16,7 +16,7 @@ def test_permutation_defaults_to_iid_and_auto() -> None:
     assert cfg.test.permutation.scheme == PermutationScheme.IID
     assert cfg.test.permutation.block_length == "auto"
     dumped = cfg.to_params()["test"]["permutation"]
-    assert dumped == {"scheme": "iid", "block_length": "auto"}
+    assert dumped == {"scheme": "iid", "block_length": "auto", "on_few_blocks": "warn"}
     assert default_graph1_params()["test"]["permutation"] == dumped
 
 
@@ -57,7 +57,8 @@ def test_param_combos_carry_permutation_on_every_combo() -> None:
     combos = list(param_combos(params))
     assert len(combos) == 4
     assert all(
-        combo["permutation"] == {"scheme": "block", "block_length": "auto"}
+        combo["permutation"]
+        == {"scheme": "block", "block_length": "auto", "on_few_blocks": "warn"}
         for combo in combos
     )
 
@@ -74,4 +75,8 @@ def test_param_combos_default_permutation_when_omitted() -> None:
         )
     )
     assert len(combos) == 1
-    assert combos[0]["permutation"] == {"scheme": "iid", "block_length": "auto"}
+    assert combos[0]["permutation"] == {
+        "scheme": "iid",
+        "block_length": "auto",
+        "on_few_blocks": "warn",
+    }

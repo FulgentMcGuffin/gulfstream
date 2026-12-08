@@ -23,7 +23,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from gulfstream.common.options import SourceType, values as option_values
+from gulfstream.common.options import SourceType
+from gulfstream.common.options import values as option_values
 from gulfstream.gui.pages.base import BasePage
 from gulfstream.gui.spec import Tier, source_specs
 from gulfstream.gui.widgets.editors import humanize

@@ -3,7 +3,10 @@
 import polars as pl
 
 from gulfstream.common.results import AlgoResults, SegmentResults
-from gulfstream.detection.postprocess import algo_results_to_segment, classical_post_process
+from gulfstream.detection.postprocess import (
+    algo_results_to_segment,
+    classical_post_process,
+)
 from gulfstream.detection.time_index import convert_results
 
 

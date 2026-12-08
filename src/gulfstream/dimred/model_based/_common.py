@@ -1,4 +1,5 @@
 """Shared helpers for model-based dimensionality-reduction generators."""
+
 from __future__ import annotations
 
 import numpy as np

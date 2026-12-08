@@ -5,6 +5,7 @@ scalars into one-element lists where the grid semantics require lists.
 Pipeline internals continue to consume plain dicts via ``Config.to_params()``.
 Runtime-only state (Excel writers, image dirs, counters) lives on ``RunContext``.
 """
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -17,7 +18,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from gulfstream.common.options import (
     BkptSelectionMethod,
     BootstrapScheme,
-    ProfileVariance,
     ClassicalDetector,
     DetectionBackend,
     DimredMethod,
@@ -28,15 +28,17 @@ from gulfstream.common.options import (
     MetricsMode,
     MsVarMethod,
     MultipleTesting,
-    SelectionNull,
+    OnFewBlocks,
     PermutationScheme,
     PostProcessing,
+    ProfileVariance,
     RankSelection,
     RecursiveMethod,
     RegimeClusterAlgorithm,
     RetrainScoreMethod,
     RetrainThresholdMode,
     SearchMethod,
+    SelectionNull,
     StatTest,
     VolLabeling,
     ZScoreMethod,
@@ -60,7 +62,10 @@ def resolve_auto_features(
     """
     metrics = params.setdefault("metrics", {})
     cols = list(feature_columns)
-    for key, count in (("features_to_plot", n_plot), ("explainability_features", n_explain)):
+    for key, count in (
+        ("features_to_plot", n_plot),
+        ("explainability_features", n_explain),
+    ):
         current = metrics.get(key)
         if not current or current == [AUTO_FEATURES] or current == AUTO_FEATURES:
             metrics[key] = cols[: min(count, len(cols))]
@@ -216,8 +221,9 @@ class PermutationConfig(BaseModel):
 
     scheme: PermutationScheme = PermutationScheme.IID
     block_length: int | Literal["auto"] = "auto"
+    on_few_blocks: OnFewBlocks = OnFewBlocks.WARN
 
-    @field_validator("scheme", mode="before")
+    @field_validator("scheme", "on_few_blocks", mode="before")
     @classmethod
     def normalise_scheme(cls, v: Any) -> Any:
         if isinstance(v, str):

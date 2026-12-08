@@ -1,4 +1,5 @@
 """Shared helpers for dimensionality-reduction generators."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -34,7 +35,12 @@ def _rank_by_entropy(*, eigvals, threshold, row, column) -> int:
     max_entropy = float(np.log(len(eigvals))) if len(eigvals) else 1.0
     # Lower relative entropy → fewer components; map threshold to rank fraction.
     frac = threshold if threshold is not None else 0.9
-    rank = max(1, int(np.ceil(frac * len(eigvals) * (entropy / max_entropy if max_entropy else 1))))
+    rank = max(
+        1,
+        int(
+            np.ceil(frac * len(eigvals) * (entropy / max_entropy if max_entropy else 1))
+        ),
+    )
     return min(rank, len(eigvals))
 
 

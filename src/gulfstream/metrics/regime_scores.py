@@ -3,6 +3,7 @@
 Higher cell values mean a regime/feature is a better retrain candidate.
 All scorers return ``np.ndarray`` of shape ``(n_features, n_regimes)``.
 """
+
 from __future__ import annotations
 
 import logging

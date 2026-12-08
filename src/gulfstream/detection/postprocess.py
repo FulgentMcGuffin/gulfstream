@@ -1,4 +1,5 @@
 """Post-processing to filter oversegmentation."""
+
 from __future__ import annotations
 
 import itertools
@@ -193,10 +194,14 @@ def post_process(
             res,
             length=df_dimred.height,
             min_regime_length=int(processing_params.get("min_regime_length", 1)),
-            include_last_regime=bool(processing_params.get("include_last_regime", True)),
+            include_last_regime=bool(
+                processing_params.get("include_last_regime", True)
+            ),
         )
     else:
-        logger.warning("Post-processing method %s not fully implemented; passing through.", method)
+        logger.warning(
+            "Post-processing method %s not fully implemented; passing through.", method
+        )
         processed = res
 
     return convert_results(processed, length)
@@ -222,7 +227,10 @@ def classical_post_processing_params_generator(params: dict) -> Iterator[dict]:
                     "min_regime_length": ml,
                     "include_last_regime": il,
                 }
-        elif method == PostProcessing.NEIGHBOR_COMPARISON or method_s == "neighbor_comparison":
+        elif (
+            method == PostProcessing.NEIGHBOR_COMPARISON
+            or method_s == "neighbor_comparison"
+        ):
             for ml in min_lens:
                 yield {
                     "post_processing_method": PostProcessing.NEIGHBOR_COMPARISON,
@@ -296,7 +304,9 @@ def classical_post_process(
             res,
             length=work_len,
             min_regime_length=int(processing_params.get("min_regime_length", 1)),
-            include_last_regime=bool(processing_params.get("include_last_regime", True)),
+            include_last_regime=bool(
+                processing_params.get("include_last_regime", True)
+            ),
         )
     else:
         logger.warning(

@@ -1,4 +1,5 @@
 """Kernel PCA dimensionality reduction."""
+
 from __future__ import annotations
 
 from typing import Literal
@@ -7,8 +8,7 @@ import numpy as np
 import polars as pl
 from sklearn.decomposition import KernelPCA
 
-from gulfstream.common import frames
-from gulfstream.common import utils
+from gulfstream.common import frames, utils
 from gulfstream.common.results import DimredResults
 from gulfstream.dimred.classical import _common as common
 
@@ -44,7 +44,9 @@ def _kpca_dimred(
     processed = dict(kpca_kernel_params)
     if model == "rbf":
         processed["gamma"] = utils._calculate_bandwidth(df, processed["gamma"])
-    processed = {k: v for k, v in processed.items() if k in required[model] or k == "kernel"}
+    processed = {
+        k: v for k, v in processed.items() if k in required[model] or k == "kernel"
+    }
     kernel = processed.pop("kernel")
     X = frames.to_numpy(df)
     n_feat = frames.n_features(df)
@@ -109,7 +111,9 @@ def _kpca_dimred(
 def _kpca_generator(df: pl.DataFrame, params: dict):
     if not common._need_dimred("kpca", params):
         return
-    kernel_list = params["algo"].get("kpca_kernel_params", [{"kernel": "rbf", "gamma": "median"}])
+    kernel_list = params["algo"].get(
+        "kpca_kernel_params", [{"kernel": "rbf", "gamma": "median"}]
+    )
     for kparams in kernel_list:
         for method in params["algo"].get("rank_selection_method", []):
             expensive = common.MOST_EXPENSIVE_HANDLERS.get(method)

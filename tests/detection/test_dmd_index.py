@@ -63,7 +63,9 @@ def test_algo_results_dmd_breakpoints_map_and_state_labels_stay_unset() -> None:
     assert converted.state_labels is None
 
 
-def _var1_dynamics_change(seed: int = 0, n: int = 600, break_at: int = 300) -> pl.DataFrame:
+def _var1_dynamics_change(
+    seed: int = 0, n: int = 600, break_at: int = 300
+) -> pl.DataFrame:
     """2-D diagonal VAR(1): ρ = 0.85 before ``break_at``, ρ = −0.85 after.
 
     Innovations are N(0, 0.3²). The coefficient sign flip is a dynamics
@@ -121,7 +123,9 @@ def test_var1_dynamics_break_lands_near_row_300() -> None:
     ``(300 - 20) / 4 ≈ 70``. After ``convert_results`` the kept break is
     within 25 rows of 300.
     """
-    result = run_single_segmentation(_var1_dynamics_change(), _dmd_segmentation_params())
+    result = run_single_segmentation(
+        _var1_dynamics_change(), _dmd_segmentation_params()
+    )
     assert result.bkpts
     nearest = min(result.bkpts, key=lambda bkpt: abs(bkpt - 300))
     assert abs(nearest - 300) <= 25

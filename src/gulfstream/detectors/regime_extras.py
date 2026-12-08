@@ -1,4 +1,5 @@
 """Classical detectors: MS-VAR, stochastic volatility, change-in-covariance."""
+
 from __future__ import annotations
 
 import logging
@@ -65,7 +66,11 @@ def ms_var_predict_regimes(
     ``ms_var_method='stacked_hmm'`` keeps the diagonal Gaussian HMM on stacked
     lags. ``ms_var_lags`` applies only to that HMM.
     """
-    X = frames.to_numpy(df) if isinstance(df, pl.DataFrame) else np.asarray(df, dtype=float)
+    X = (
+        frames.to_numpy(df)
+        if isinstance(df, pl.DataFrame)
+        else np.asarray(df, dtype=float)
+    )
     n, d = X.shape
     n_pc = max(1, min(int(ms_var_n_pc), d, max(n // 10, 1)))
     pcs = PCA(n_components=n_pc).fit_transform(X)
@@ -73,7 +78,10 @@ def ms_var_predict_regimes(
     method = str(ms_var_method).strip().lower()
     if method == MsVarMethod.STACKED_HMM:
         labels = _stacked_hmm_labels(
-            pcs, lags=max(1, int(ms_var_lags)), n_states=n_states, random_state=random_state
+            pcs,
+            lags=max(1, int(ms_var_lags)),
+            n_states=n_states,
+            random_state=random_state,
         )
     elif method == MsVarMethod.HAMILTON:
         if int(ms_var_lags) != 1:
@@ -120,7 +128,9 @@ def _stacked_hmm_labels(
         raw = hmm.predict(Z)
     except Exception:
         logger.exception("MS-VAR HMM failed; falling back to k-means on lagged PCs.")
-        raw = KMeans(n_clusters=n_states, random_state=random_state, n_init=10).fit_predict(Z)
+        raw = KMeans(
+            n_clusters=n_states, random_state=random_state, n_init=10
+        ).fit_predict(Z)
     labels = np.empty(n, dtype=int)
     labels[:lags] = int(raw[0]) if len(raw) else 0
     labels[lags:] = raw
@@ -167,7 +177,11 @@ def stochastic_vol_predict_regimes(
     into ``regimes`` vol states. The HMM path is the Viterbi labelling,
     before dwell smoothing.
     """
-    X = frames.to_numpy(df) if isinstance(df, pl.DataFrame) else np.asarray(df, dtype=float)
+    X = (
+        frames.to_numpy(df)
+        if isinstance(df, pl.DataFrame)
+        else np.asarray(df, dtype=float)
+    )
     if X.ndim == 1:
         levels = X.astype(float)
     else:
@@ -249,7 +263,11 @@ def change_in_covariance_predict_regimes(
     path are clustered into ``regimes``. Captures loading breaks even when
     means are stable.
     """
-    X = frames.to_numpy(df) if isinstance(df, pl.DataFrame) else np.asarray(df, dtype=float)
+    X = (
+        frames.to_numpy(df)
+        if isinstance(df, pl.DataFrame)
+        else np.asarray(df, dtype=float)
+    )
     n, d = X.shape
     w = max(10, int(cic_window))
     if n < w + 2:
@@ -280,9 +298,9 @@ def change_in_covariance_predict_regimes(
     n_pc = max(1, min(int(cic_n_pc), path.shape[1], n - 1))
     scores = PCA(n_components=n_pc).fit_transform(path)
     n_states = max(2, int(regimes))
-    labels = KMeans(n_clusters=n_states, random_state=random_state, n_init=10).fit_predict(
-        scores
-    )
+    labels = KMeans(
+        n_clusters=n_states, random_state=random_state, n_init=10
+    ).fit_predict(scores)
     labels = _smooth_labels(labels, min_dwell=int(kwargs.get("cic_min_dwell", 10)))
     labels = utils._map_labels_to_ordered_integers(labels.tolist())
     bkpts = utils._convert_labels_to_bkpts(labels)

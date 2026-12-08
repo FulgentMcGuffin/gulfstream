@@ -5,6 +5,7 @@ These reuse classical detector models but emit continuous embeddings
 (soft responsibilities / distances / attention) so Graph 1 / Graph 2 can
 treat them like PCA/kPCA/raw/DMD/t-SNE/UMAP.
 """
+
 from __future__ import annotations
 
 from gulfstream.common.options import DimredMethod

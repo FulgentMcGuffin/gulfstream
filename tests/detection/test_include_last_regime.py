@@ -31,7 +31,9 @@ def _kernel_segment() -> SegmentResults:
     )
 
 
-def _vote(res: SegmentResults, *, include_last: bool, min_length: int = 20) -> SegmentResults:
+def _vote(
+    res: SegmentResults, *, include_last: bool, min_length: int = 20
+) -> SegmentResults:
     return post_process(
         res=res,
         processing_params={

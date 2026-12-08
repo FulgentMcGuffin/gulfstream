@@ -3,6 +3,7 @@
 These supplement ruptures PELT / Binseg / BottomUp / KernelCPD inside
 :func:`gulfstream.detection.algorithm.candidate_breakpoints`.
 """
+
 from __future__ import annotations
 
 import logging
@@ -53,9 +54,7 @@ def _cusum_best(
         mean_l = csum[b] / n_l
         mean_r = (csum[length] - csum[b]) / n_r
         # Scaled Euclidean jump (multivariate CUSUM)
-        strength = float(
-            np.sqrt(n_l * n_r / length) * np.linalg.norm(mean_l - mean_r)
-        )
+        strength = float(np.sqrt(n_l * n_r / length) * np.linalg.norm(mean_l - mean_r))
         if strength > best_s:
             best_s = strength
             best_b = start + b
@@ -250,7 +249,11 @@ def bayesian_online_changepoint_detection(
         new_log_P[0] = log_cp
         new_log_P[1:] = log_growth[1:]
         # Normalize
-        m = np.max(new_log_P[np.isfinite(new_log_P)]) if np.any(np.isfinite(new_log_P)) else 0.0
+        m = (
+            np.max(new_log_P[np.isfinite(new_log_P)])
+            if np.any(np.isfinite(new_log_P))
+            else 0.0
+        )
         probs = np.exp(new_log_P - m)
         probs[~np.isfinite(new_log_P)] = 0.0
         z = probs.sum()
@@ -277,9 +280,7 @@ def bayesian_online_changepoint_detection(
         new_kappas[0] = kappa0 + 1.0
         new_alphas[0] = alpha0 + 0.5
         new_means[0] = (kappa0 * mu0 + x) / new_kappas[0]
-        new_betas[0] = beta0 + 0.5 * (
-            kappa0 * (x - mu0) ** 2 / new_kappas[0]
-        )
+        new_betas[0] = beta0 + 0.5 * (kappa0 * (x - mu0) ** 2 / new_kappas[0])
         # r>=1 grew from r-1
         for r in range(1, R + 1):
             prev = r - 1

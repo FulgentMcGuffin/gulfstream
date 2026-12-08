@@ -7,6 +7,7 @@ those packages are installed.
 Feature prep is done in polars; conversion to pandas happens only at the
 ``TimeSeriesDataSet`` boundary (pytorch_forecasting requires ``pd.DataFrame``).
 """
+
 from __future__ import annotations
 
 import logging
@@ -59,11 +60,11 @@ def _require_tft_stack():
     training works without it.
     """
     try:
-        import torch
         import lightning.pytorch as lightning_pl
+        import torch
         from lightning.pytorch.callbacks import EarlyStopping, LearningRateMonitor
         from lightning.pytorch.loggers import TensorBoardLogger
-        from pytorch_forecasting import TimeSeriesDataSet, TemporalFusionTransformer
+        from pytorch_forecasting import TemporalFusionTransformer, TimeSeriesDataSet
         from pytorch_forecasting.data import GroupNormalizer
         from pytorch_forecasting.metrics import QuantileLoss
     except ImportError as exc:  # pragma: no cover
@@ -87,8 +88,8 @@ def _require_tft_stack():
         "mlflow_pytorch": None,
     }
     try:
-        from lightning.pytorch.loggers import MLFlowLogger
         import mlflow.pytorch
+        from lightning.pytorch.loggers import MLFlowLogger
 
         out["MLFlowLogger"] = MLFlowLogger
         out["mlflow_pytorch"] = mlflow.pytorch

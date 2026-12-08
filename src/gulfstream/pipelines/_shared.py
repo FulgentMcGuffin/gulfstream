@@ -1,4 +1,5 @@
 """Helpers shared by Graph 1 and Graph 2 pipelines."""
+
 from __future__ import annotations
 
 import datetime as dt
@@ -15,8 +16,7 @@ from gulfstream.metrics import explainability as explainability_tools
 from gulfstream.metrics import insights as post_information_visualization
 from gulfstream.metrics import regime_plots as regime_visualization_tools
 from gulfstream.metrics import regime_zscores as regime_zscore_tools
-from gulfstream.metrics import robustness
-from gulfstream.metrics import stability
+from gulfstream.metrics import robustness, stability
 from gulfstream.metrics import transitions as transition_matrices
 from gulfstream.metrics import uncertainty
 from gulfstream.metrics import writers as results_writers
@@ -60,7 +60,9 @@ def _initialize_results_writer_and_dir(params: dict):
 def _initialize_test_sub_dir(params: dict, file_dir: str | None) -> str | None:
     save = params["metrics"].get("mode", "write") in ["write", "display_and_write"]
     if save and file_dir:
-        sub_dir = os.path.join(file_dir, f"{params['test_num']}_{params['test']['choice']}")
+        sub_dir = os.path.join(
+            file_dir, f"{params['test_num']}_{params['test']['choice']}"
+        )
         os.makedirs(sub_dir, exist_ok=True)
         return sub_dir
     return None
@@ -74,10 +76,9 @@ def write_exports_and_events(
     """Optional Excel export + NDJSON event stream (``export`` / ``events`` YAML)."""
     from gulfstream.ops import events as event_stream
 
-    default_dir = (
-        (params.get("metrics") or {}).get("image_dir")
-        or (params.get("metrics") or {}).get("dir")
-    )
+    default_dir = (params.get("metrics") or {}).get("image_dir") or (
+        params.get("metrics") or {}
+    ).get("dir")
     dates = frames.dates_series(df).to_list() if df.height else None
     results_writers.export_breakpoint_excel(
         res, params, default_dir=default_dir, dates=dates
@@ -97,7 +98,9 @@ def copy_opt_in_stage_params(case_params: dict, params: dict) -> None:
     case_params["forecast"] = params.get("forecast") or {}
 
 
-def produce_all_metrics(df: pl.DataFrame, res: SegmentResults, params: dict) -> SegmentResults:
+def produce_all_metrics(
+    df: pl.DataFrame, res: SegmentResults, params: dict
+) -> SegmentResults:
     # Enrich results even when plot=false so export/events see bkpt_ci etc.
     res = robustness.evaluate_robustness(df, params, res)
     res = stability.evaluate_stability(df, params, res)
@@ -107,7 +110,9 @@ def produce_all_metrics(df: pl.DataFrame, res: SegmentResults, params: dict) -> 
     res = forecast_stage.evaluate_forecast(df, params, res)
 
     if params["metrics"].get("plot"):
-        regime_visualization_tools.produce_all_regime_visualization_tools(df, params, res)
+        regime_visualization_tools.produce_all_regime_visualization_tools(
+            df, params, res
+        )
         post_information_visualization.produce_all_post_information_visualization_tools(
             df, params, res
         )

@@ -5,6 +5,7 @@ and rewritten as small functions over polars frames, per gulfstream
 convention (small functions, type hints, no matplotlib inside library code —
 plotting is left to the caller / ``gulfstream.metrics.regime_plots``).
 """
+
 from __future__ import annotations
 
 import logging
@@ -41,7 +42,8 @@ def build_lag_features(df: pl.DataFrame, target: str, n_lags: int = 30) -> pl.Da
     if target not in df.columns:
         raise KeyError(f"'{target}' not in df columns: {df.columns}")
     lag_exprs = [
-        pl.col(target).shift(lag).alias(f"{target}_lag_{lag}") for lag in range(1, n_lags + 1)
+        pl.col(target).shift(lag).alias(f"{target}_lag_{lag}")
+        for lag in range(1, n_lags + 1)
     ]
     return df.with_columns(lag_exprs).drop_nulls()
 
@@ -112,7 +114,11 @@ def fit_xgboost_forecast(
     return XGBoostForecastResult(
         model=model,
         feature_columns=feature_columns,
-        test_dates=frames.dates_series(test_df).to_list() if DATE_COL in test_df.columns else [],
+        test_dates=(
+            frames.dates_series(test_df).to_list()
+            if DATE_COL in test_df.columns
+            else []
+        ),
         actuals=y_test,
         predictions=predictions,
         metrics=ForecastMetrics(mae=mae, rmse=rmse),

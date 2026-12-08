@@ -1,4 +1,5 @@
 """Regime visualization tools for the Graph 1 core path (plotnine)."""
+
 from __future__ import annotations
 
 import logging
@@ -73,7 +74,9 @@ def plot_market_regimes(
 
     plot = ggplot(series, aes(x="x", y="y")) + theme_bw()
 
-    if regimes_df.height > 0 and {"Start", "End", "Regime"}.issubset(set(regimes_df.columns)):
+    if regimes_df.height > 0 and {"Start", "End", "Regime"}.issubset(
+        set(regimes_df.columns)
+    ):
         # Map Start/End date-like values to indices when possible.
         date_to_idx = {d: i for i, d in enumerate(dates)}
         rect_rows = []
@@ -213,13 +216,17 @@ def produce_all_regime_visualization_tools(
     """Core-path regime plot."""
     hierarchy = res.hierarchy or {b: 1 for b in res.bkpts}
     date_index = frames.dates_series(df).to_list()
-    regimes_df = bkpt_timeindexing_conversions.get_regime_intervals(hierarchy, date_index)
+    regimes_df = bkpt_timeindexing_conversions.get_regime_intervals(
+        hierarchy, date_index
+    )
     features = params.get("metrics", {}).get("features_to_plot") or []
     if not features:
         feat_cols = frames.feature_columns(df)
         features = feat_cols[: min(3, len(feat_cols))]
     mode = params.get("metrics", {}).get("mode", "display")
-    img_dir = params.get("metrics", {}).get("image_dir") or params.get("metrics", {}).get("dir")
+    img_dir = params.get("metrics", {}).get("image_dir") or params.get(
+        "metrics", {}
+    ).get("dir")
     plot_ci = bool(params.get("metrics", {}).get("plot_ci_ribbons", True))
     plot_market_regimes(
         df,

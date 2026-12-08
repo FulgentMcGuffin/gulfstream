@@ -1,4 +1,5 @@
 """Main frontends for Graph 1 core regime detection."""
+
 from __future__ import annotations
 
 import logging
@@ -7,21 +8,21 @@ from typing import NoReturn
 
 import polars as pl
 
+from gulfstream.common import frames
+from gulfstream.common import logging as logging_config
+from gulfstream.common import utils
+from gulfstream.common.config import coerce_params
+from gulfstream.common.results import SegmentResults
 from gulfstream.detection import algorithm as bkpt_algo
 from gulfstream.detection import bkpt_selection as bkpt_count_selection
+from gulfstream.detection import hyperparams as custom_hyperparameter_selection
+from gulfstream.detection import postprocess as output_postprocessing
 from gulfstream.detection import stat_tests as bkpt_stat_tests
 from gulfstream.detection import time_index as bkpt_timeindexing_conversions
 from gulfstream.dimred import dispatcher as dimension_reduction
-from gulfstream.features import names as feature_name_resolution
-from gulfstream.common import frames
-from gulfstream.detection import hyperparams as custom_hyperparameter_selection
-from gulfstream.common.config import coerce_params
 from gulfstream.features import kernel_map as kernel_feature_mapping
-from gulfstream.common import logging as logging_config
-from gulfstream.detection import postprocess as output_postprocessing
+from gulfstream.features import names as feature_name_resolution
 from gulfstream.metrics import writers as results_writers
-from gulfstream.common import utils
-from gulfstream.common.results import SegmentResults
 from gulfstream.pipelines._shared import (
     _initialize_results_writer_and_dir,
     _initialize_test_sub_dir,
@@ -147,7 +148,9 @@ def _process_cases(
                     results = []
                     logger.info("Starting to test breakpoints (test_num=%s).", test_num)
                     for i, (mapped_dfs, mapped_df_diffs) in enumerate(zip(*df_grids)):
-                        case_params["algo"]["ruptures_kernel_params"] = ruptures_params[i]
+                        case_params["algo"]["ruptures_kernel_params"] = ruptures_params[
+                            i
+                        ]
                         raw_res = bkpt_algo.find_and_test_bkpts(
                             dfs[i],
                             mapped_dfs,
@@ -158,12 +161,16 @@ def _process_cases(
                         )
                         results.append(raw_res)
 
-                    combined = output_postprocessing.combine_results(df_dimred.height, results)
+                    combined = output_postprocessing.combine_results(
+                        df_dimred.height, results
+                    )
                     combined_converted = bkpt_timeindexing_conversions.convert_results(
                         combined, df.height
                     )
                     case_algo_params = case_params["algo"]
-                    for processing_params in output_postprocessing.post_processing_params_generator(
+                    for (
+                        processing_params
+                    ) in output_postprocessing.post_processing_params_generator(
                         case_params["test"]["choice"], params
                     ):
                         case_params["algo"] = case_algo_params.copy()
@@ -199,7 +206,9 @@ def _process_cases(
                         case_params["_pipeline_params"] = params
                         copy_opt_in_stage_params(case_params, params)
                         produce_all_metrics(df, processed, case_params)
-                        misc_params["n_grid_cases"] = misc_params.get("n_grid_cases", 0) + 1
+                        misc_params["n_grid_cases"] = (
+                            misc_params.get("n_grid_cases", 0) + 1
+                        )
                         last_processed = processed
     return row, test_num, last_processed
 
@@ -253,11 +262,17 @@ def run_graph1(df: pl.DataFrame, params: dict) -> SegmentResults | None:
     try:
         params = bkpt_count_selection.apply_bkpt_selection(df, params)
     except Exception:
-        logger.exception("bkpt_selection stage failed; continuing with configured algo.regimes.")
+        logger.exception(
+            "bkpt_selection stage failed; continuing with configured algo.regimes."
+        )
     last_result: SegmentResults | None = None
-    with logging_config.LoggingContext(params["log"]["dir"], log_level=params["log"]["level"]):
+    with logging_config.LoggingContext(
+        params["log"]["dir"], log_level=params["log"]["level"]
+    ):
         try:
-            image_dir, results_writer, template = _initialize_results_writer_and_dir(params)
+            image_dir, results_writer, template = _initialize_results_writer_and_dir(
+                params
+            )
         except Exception:
             logger.exception("Failed to initialize results writer and directory.")
             return None
@@ -272,7 +287,9 @@ def run_graph1(df: pl.DataFrame, params: dict) -> SegmentResults | None:
         if exp_features:
             missing = [f for f in exp_features if f not in feat_cols]
             if missing:
-                logger.warning("Missing explainability features: %s", ", ".join(missing))
+                logger.warning(
+                    "Missing explainability features: %s", ", ".join(missing)
+                )
 
         # Prefer Hamilton single-pass for the returned result (deduped core).
         # Product modes: streaming / panel joint replace the single pass.
@@ -318,9 +335,7 @@ def run_graph1(df: pl.DataFrame, params: dict) -> SegmentResults | None:
             _tn, _row, grid_last = _main_driver(df, params, misc_params)
             single_combo = misc_params.get("n_grid_cases") == 1
             if grid_last is not None and (
-                single_combo
-                or last_result is None
-                or not list(last_result.bkpts or [])
+                single_combo or last_result is None or not list(last_result.bkpts or [])
             ):
                 last_result = grid_last
 

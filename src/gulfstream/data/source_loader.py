@@ -1,4 +1,5 @@
 """YAML-driven data source loading for the gulfstream CLI."""
+
 from __future__ import annotations
 
 import importlib
@@ -14,7 +15,8 @@ from mcp_data.backends.duckdb_backend import DuckDBSource
 from mcp_data.backends.sqlite_backend import SQLiteSource
 
 from gulfstream.common import frames
-from gulfstream.common.options import SourceType, values as option_values
+from gulfstream.common.options import SourceType
+from gulfstream.common.options import values as option_values
 from gulfstream.data import synth
 
 logger = logging.getLogger(__name__)
@@ -336,32 +338,24 @@ def load_rates_and_fx(
         source_list = ", ".join(f"'{s}'" for s in sources)
         fx_cols = ", ".join(fx_pairs) if fx_pairs else None
 
-        rates = pl.from_pandas(
-            db.run_query(
-                f"""
+        rates = pl.from_pandas(db.run_query(f"""
                 SELECT date, source, {tenor_cols}
                 FROM {rate_table}
                 WHERE source IN ({source_list})
                   AND date >= '{start_date}'
                   AND date <= '{end_date}'
                 ORDER BY date, source
-                """
-            ).to_pandas()
-        )
+                """).to_pandas())
 
         fx = None
         if fx_cols:
-            fx = pl.from_pandas(
-                db.run_query(
-                    f"""
+            fx = pl.from_pandas(db.run_query(f"""
                     SELECT date, {fx_cols}
                     FROM {fx_table}
                     WHERE date >= '{start_date}'
                       AND date <= '{end_date}'
                     ORDER BY date
-                    """
-                ).to_pandas()
-            )
+                    """).to_pandas())
 
     if rates.is_empty():
         raise LookupError(
@@ -384,9 +378,7 @@ def load_rates_and_fx(
         wide = wide.join(p, on="date", how="full", coalesce=True)
 
     if fx is not None and not fx.is_empty():
-        fx = fx.with_columns(
-            pl.col("date").cast(pl.Utf8).str.to_datetime(strict=False)
-        )
+        fx = fx.with_columns(pl.col("date").cast(pl.Utf8).str.to_datetime(strict=False))
         fx = fx.unique(subset=["date"], keep="last")
         wide = wide.join(fx, on="date", how="left")
 

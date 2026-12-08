@@ -1,4 +1,5 @@
 """Kernel feature map approximation (RFF / Nystroem / raw) for regime detection."""
+
 from __future__ import annotations
 
 import logging
@@ -8,9 +9,13 @@ import numpy as np
 import polars as pl
 from sklearn.kernel_approximation import Nystroem, RBFSampler
 
-from gulfstream.common import frames
-from gulfstream.common import utils
-from gulfstream.common.options import FeatureMapApprox, GammaMethod, KernelName, StatTest
+from gulfstream.common import frames, utils
+from gulfstream.common.options import (
+    FeatureMapApprox,
+    GammaMethod,
+    KernelName,
+    StatTest,
+)
 from gulfstream.common.results import ManyMappingResults, MappingResults
 
 logger = logging.getLogger(__name__)
@@ -214,7 +219,9 @@ def feature_map_generator(df: pl.DataFrame, params: dict):
     base_seed = _base_random_state(params)
     for method, kernel_params in _mapping_param_generator(params):
         num_mappings_list = (
-            [1] if method == FeatureMapApprox.RAW else params["algo"].get("num_mappings", [1])
+            [1]
+            if method == FeatureMapApprox.RAW
+            else params["algo"].get("num_mappings", [1])
         )
         max_maps = max(num_mappings_list)
         signal_params = _process_heuristics(df, kernel_params)
@@ -245,7 +252,9 @@ def feature_map_generator(df: pl.DataFrame, params: dict):
                     kernel_params=signal_params,
                     feature_map_approx_method=method,
                     num_features=num_features,
-                    df_diffs=mapped_df_diffs[:num_maps] if df_diff is not None else None,
+                    df_diffs=(
+                        mapped_df_diffs[:num_maps] if df_diff is not None else None
+                    ),
                     diff_kernel_params=diff_params if df_diff is not None else None,
                 )
 
@@ -273,7 +282,9 @@ def classical_feature_map_generator(df: pl.DataFrame, params: dict):
             "feature_map_approx_method": method,
             "kernel_params": signal_params,
         }
-        for num_features_res in _num_features_generator(df, params, **num_features_params):
+        for num_features_res in _num_features_generator(
+            df, params, **num_features_params
+        ):
             num_features = num_features_res.get("num_features")
             if not num_features:
                 raise KeyError("'num_features' must be specified.")

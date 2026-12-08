@@ -1,4 +1,5 @@
 """Feature generation from outright yield / FX dataframes."""
+
 from __future__ import annotations
 
 import itertools
@@ -120,7 +121,9 @@ def generate_yield_features(
     # Drop non-finite / null rows.
     feat = frames.feature_columns(out)
     out = out.filter(
-        pl.all_horizontal([pl.col(c).is_not_null() & pl.col(c).is_finite() for c in feat])
+        pl.all_horizontal(
+            [pl.col(c).is_not_null() & pl.col(c).is_finite() for c in feat]
+        )
     )
     logger.info("Generated %s features over %s rows", len(feat), out.height)
     return out
@@ -162,7 +165,10 @@ def _wide_curve_frame_to_long(df: pl.DataFrame) -> pl.DataFrame:
         selected = df.select(
             [
                 pl.col(frames.DATE_COL),
-                *[pl.col(wide).alias(tenor) for tenor, wide in sorted(tenor_map.items())],
+                *[
+                    pl.col(wide).alias(tenor)
+                    for tenor, wide in sorted(tenor_map.items())
+                ],
             ]
         ).with_columns(pl.lit(source).alias("source"))
         pieces.append(selected)

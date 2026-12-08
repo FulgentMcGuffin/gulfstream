@@ -3,6 +3,7 @@
 For each date, choose λ on a grid to minimise the OLS residual of the
 Nelson–Siegel loadings, then emit (β0, β1, β2) — optionally appending λ.
 """
+
 from __future__ import annotations
 
 import logging
@@ -31,7 +32,11 @@ def _ols_betas(y: np.ndarray, G: np.ndarray) -> tuple[np.ndarray, float]:
     """Return β and residual SSE for design G."""
     try:
         beta, residuals, *_ = np.linalg.lstsq(G, y, rcond=None)
-        sse = float(residuals[0]) if len(residuals) else float(np.sum((y - G @ beta) ** 2))
+        sse = (
+            float(residuals[0])
+            if len(residuals)
+            else float(np.sum((y - G @ beta) ** 2))
+        )
     except np.linalg.LinAlgError:
         beta = np.linalg.pinv(G) @ y
         sse = float(np.sum((y - G @ beta) ** 2))

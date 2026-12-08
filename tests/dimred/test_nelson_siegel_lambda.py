@@ -1,4 +1,5 @@
 """Nelson–Siegel λ defaults to the per-year Diebold–Li value."""
+
 from pathlib import Path
 
 import numpy as np

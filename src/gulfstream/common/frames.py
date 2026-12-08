@@ -7,6 +7,7 @@ Third-party libraries that need pandas/numpy (sklearn, ruptures, plotnine,
 openpyxl, pytorch-forecasting) receive conversions only at the call boundary
 via ``to_numpy`` / ``to_pandas``.
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -150,7 +151,11 @@ def row_index_for_date(
         for i, v in enumerate(s.to_list()):
             if v == value:
                 return i
-            if hasattr(v, "date") and hasattr(value, "date") and v.date() == value.date():
+            if (
+                hasattr(v, "date")
+                and hasattr(value, "date")
+                and v.date() == value.date()
+            ):
                 return i
     raise KeyError(f"Date {value!r} not found in '{date_col}'")
 

@@ -3,6 +3,7 @@
 Tree diagrams use sklearn ``plot_tree`` (matplotlib axes). Other gulfstream
 gallery plots prefer plotnine via ``gulfstream.common.plotting``.
 """
+
 from __future__ import annotations
 
 import logging
@@ -17,11 +18,10 @@ import numpy as np
 import polars as pl
 from sklearn.tree import DecisionTreeClassifier, plot_tree
 
-from gulfstream.features import names as feature_name_resolution
-from gulfstream.common import frames
-from gulfstream.common import utils
+from gulfstream.common import frames, utils
 from gulfstream.common.results import SegmentResults
 from gulfstream.detection.time_index import bkpts_to_labels
+from gulfstream.features import names as feature_name_resolution
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +50,9 @@ def _regime_labels(df: pl.DataFrame, res: SegmentResults) -> np.ndarray:
     return np.asarray(bkpts_to_labels(list(res.bkpts or []), df.height), dtype=int)
 
 
-def _scale_features(X: np.ndarray, feature_names: list[str], bps_decimals: bool) -> np.ndarray:
+def _scale_features(
+    X: np.ndarray, feature_names: list[str], bps_decimals: bool
+) -> np.ndarray:
     if not bps_decimals:
         return X
     out = X.copy()
@@ -121,7 +123,9 @@ def _save_tree_plot(
     fig.tight_layout()
     if mode in ("write", "display_and_write") and img_dir:
         os.makedirs(img_dir, exist_ok=True)
-        path = os.path.join(img_dir, utils.img_gallery_filename(gallery_key).lstrip("/"))
+        path = os.path.join(
+            img_dir, utils.img_gallery_filename(gallery_key).lstrip("/")
+        )
         fig.savefig(path, dpi=120)
         logger.info("Saved explainability tree to %s", path)
     plt.close(fig)

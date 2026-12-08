@@ -8,6 +8,7 @@ reducing segmentation cost — an elbow / "knee" heuristic. This is additive
 to (not a replacement for) the WBS / BOCPD threshold-based candidate search
 in :mod:`gulfstream.detection.search`.
 """
+
 from __future__ import annotations
 
 import copy

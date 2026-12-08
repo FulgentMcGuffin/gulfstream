@@ -1,4 +1,5 @@
 """Drivers that execute Apache Hamilton dataflows for gulfstream."""
+
 from __future__ import annotations
 
 import logging
@@ -18,12 +19,7 @@ def _builder(*modules, config: dict | None = None):
     registry.disable_autoload()
     from hamilton import driver
 
-    return (
-        driver.Builder()
-        .with_config(config or {})
-        .with_modules(*modules)
-        .build()
-    )
+    return driver.Builder().with_config(config or {}).with_modules(*modules).build()
 
 
 def run_segmentation_pair(

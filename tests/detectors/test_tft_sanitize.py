@@ -1,4 +1,5 @@
 """TFT feature-column sanitization (pytorch-forecasting rejects '.' in names)."""
+
 import numpy as np
 import polars as pl
 

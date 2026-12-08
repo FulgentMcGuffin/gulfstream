@@ -11,7 +11,7 @@ import json
 import logging
 import sys
 from enum import StrEnum
-from typing import Annotated, Any, IO, Literal, Union
+from typing import IO, Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 

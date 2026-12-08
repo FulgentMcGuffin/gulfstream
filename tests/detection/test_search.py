@@ -1,4 +1,5 @@
 """MOSUM (moving-sum scanner), KCP, and Dynp candidate search."""
+
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -146,9 +147,9 @@ def _historical_one_break_pelt(
     cost, cost_params = _cost_and_params(kernel_params)
     series = np.asarray(signal, dtype=float)
     n = len(series)
-    bkpts = rpt.Dynp(model=cost, params=cost_params, min_size=min_size, jump=5).fit_predict(
-        series, n_bkps=1
-    )
+    bkpts = rpt.Dynp(
+        model=cost, params=cost_params, min_size=min_size, jump=5
+    ).fit_predict(series, n_bkps=1)
     return [int(b) for b in bkpts if 0 < int(b) < n - 1]
 
 

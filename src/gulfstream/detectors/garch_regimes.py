@@ -3,6 +3,7 @@
 Fits a univariate GARCH(1,1) on the leading PCA score of returns, then labels
 regimes by clustering (or thresholding) conditional volatility.
 """
+
 from __future__ import annotations
 
 import logging
@@ -21,7 +22,11 @@ logger = logging.getLogger(__name__)
 
 
 def _first_pc_returns(df: pl.DataFrame | np.ndarray) -> np.ndarray:
-    X = frames.to_numpy(df) if isinstance(df, pl.DataFrame) else np.asarray(df, dtype=float)
+    X = (
+        frames.to_numpy(df)
+        if isinstance(df, pl.DataFrame)
+        else np.asarray(df, dtype=float)
+    )
     if X.ndim == 1:
         levels = X.astype(float)
     else:
@@ -121,7 +126,9 @@ def garch_predict_regimes(
             .to_numpy()
         )
 
-    sigma = np.nan_to_num(sigma, nan=float(np.nanmean(sigma) if np.isfinite(sigma).any() else 1.0))
+    sigma = np.nan_to_num(
+        sigma, nan=float(np.nanmean(sigma) if np.isfinite(sigma).any() else 1.0)
+    )
     sigma = np.clip(sigma, 1e-12, None)
     log_sigma = np.log(sigma)
 

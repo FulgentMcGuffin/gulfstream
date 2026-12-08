@@ -1,4 +1,5 @@
 """Apache Hamilton nodes for loading a gulfstream feature matrix from source YAML."""
+
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,4 +1,5 @@
 """Robustness / persistence of breakpoints under hyperparameter perturbations."""
+
 from __future__ import annotations
 
 import logging
@@ -20,7 +21,9 @@ from gulfstream.pipelines import single_pass as single_run
 logger = logging.getLogger(__name__)
 
 # One log line per dropped (alpha, blocking tests and counts).
-_logged_unattainable_significance: set[tuple[float, tuple[tuple[str, int], ...]]] = set()
+_logged_unattainable_significance: set[tuple[float, tuple[tuple[str, int], ...]]] = (
+    set()
+)
 
 
 def _effective_n_permutations(choice: str, alpha: float, configured: int | None) -> int:
@@ -102,7 +105,9 @@ def omit_unattainable_significance_levels(
     return updated
 
 
-def _one_at_a_time_perturbations(base_params: dict, perturbations: dict) -> list[tuple[str, dict]]:
+def _one_at_a_time_perturbations(
+    base_params: dict, perturbations: dict
+) -> list[tuple[str, dict]]:
     """Yield (label, params) for one-at-a-time perturbations around the baseline."""
     import copy as _copy
 
@@ -114,7 +119,10 @@ def _one_at_a_time_perturbations(base_params: dict, perturbations: dict) -> list
             "plot": False,
             "dir": (base_params.get("metrics") or {}).get("dir", "."),
         },
-        "log": {"dir": (base_params.get("log") or {}).get("dir", "."), "level": "WARNING"},
+        "log": {
+            "dir": (base_params.get("log") or {}).get("dir", "."),
+            "level": "WARNING",
+        },
     }
 
     out = []
@@ -233,7 +241,9 @@ def evaluate_robustness(
                 "Robustness run %s → bkpts=%s recovery=%.2f",
                 label,
                 res.bkpts,
-                evaluation_tools.recovery_rate(baseline.bkpts, res.bkpts, tolerance=tolerance),
+                evaluation_tools.recovery_rate(
+                    baseline.bkpts, res.bkpts, tolerance=tolerance
+                ),
             )
         except Exception:
             logger.exception("Robustness perturbation %s failed", label)

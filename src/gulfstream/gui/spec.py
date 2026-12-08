@@ -20,7 +20,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from gulfstream.common.options import (
     BkptSelectionMethod,
     BootstrapScheme,
-    ProfileVariance,
     ClassicalDetector,
     DetectionBackend,
     DimredMethod,
@@ -29,15 +28,17 @@ from gulfstream.common.options import (
     MetricsMode,
     MsVarMethod,
     MultipleTesting,
-    SelectionNull,
+    OnFewBlocks,
     PermutationScheme,
     PostProcessing,
+    ProfileVariance,
     RankSelection,
     RecursiveMethod,
     RegimeClusterAlgorithm,
     RetrainScoreMethod,
     RetrainThresholdMode,
     SearchMethod,
+    SelectionNull,
     SourceType,
     StatTest,
     VolLabeling,
@@ -806,6 +807,19 @@ _TEST: list[FieldSpec] = [
         "each after its own mean is removed. When that bound is at least 0.8 the "
         "length is at least 16. Or type a positive integer. A length that leaves "
         "fewer than 8 blocks logs a warning to raise the test window.",
+    ),
+    _spec(
+        "test.permutation.on_few_blocks",
+        "When blocks are few",
+        kind=FieldKind.ENUM,
+        enum=OnFewBlocks,
+        page=Page.DETECTION,
+        group="Confirming a change",
+        depends_on="test.permutation.scheme",
+        depends_value="block",
+        help="What to do when the block length leaves fewer than 8 blocks or the "
+        "automatic length is clipped. Warn only logs. Widen enlarges both test "
+        "windows within the segment until 8 blocks fit or the segment edge is hit.",
     ),
 ]
 
