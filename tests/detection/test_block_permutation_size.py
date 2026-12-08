@@ -160,9 +160,9 @@ def _few_blocks_rate(
 def test_widen_holds_size_on_persistent_ar1() -> None:
     """AR(1) rho 0.95, no break: ``widen`` rejects fewer series than ``warn``.
 
-    Plan 10.3 asks for at most 10 %; the measured ``widen`` rate (0.107 with
-    the block length capped at ``n // 8``) is just above it, so the bar is
-    tracked as an open plan item and 0.12 is asserted as a regression guard.
+    Plan 10.3 asks for at most 10 %. ``widen`` measures 0.107 on seeds 0-149/299
+    but 0.143 on held-out seeds 300-599 (block length capped at ``n // 8``), so
+    the bar is not met; 0.12 is only a regression guard on these seeds.
     """
     rates = {m: _few_blocks_rate(m, 0.0, _N_SEEDS) for m in ("warn", "widen")}
     powers = {m: _few_blocks_rate(m, 1.0, 60) for m in ("warn", "widen")}
