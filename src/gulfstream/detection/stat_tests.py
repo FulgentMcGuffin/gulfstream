@@ -114,6 +114,13 @@ def _permutation_setting(test: dict) -> dict:
     return {"scheme": str(scheme), "block_length": block_length}
 
 
+def _selection_null_mode(test: dict) -> str:
+    """``test.selection_null`` as ``none`` or ``search``. Missing means ``none``."""
+    raw = test.get("selection_null", "none")
+    if raw is None or raw == "":
+        return "none"
+    return str(raw).strip().lower()
+
 def test_param_combos(params: dict) -> Iterator[dict]:
     """Yield single-combo test parameter dicts."""
     test = params["test"]
@@ -125,6 +132,7 @@ def test_param_combos(params: dict) -> Iterator[dict]:
     permutation = _permutation_setting(test)
     n_permutations = _configured_n_permutations(test)
     multiple_testing = _multiple_testing_mode(test)
+    selection_null = _selection_null_mode(test)
 
     for choice, lag, window, sample_size, sig in itertools.product(
         choices, lag_opts, window_opts, sample_opts, sig_opts
@@ -138,6 +146,7 @@ def test_param_combos(params: dict) -> Iterator[dict]:
             "permutation": permutation,
             "n_permutations": n_permutations,
             "multiple_testing": multiple_testing,
+            "selection_null": selection_null,
         }
 
 
@@ -871,8 +880,12 @@ def test_breakpoint(
     *,
     mapped_df: pl.DataFrame | None = None,
     mapped_df_diff: pl.DataFrame | None = None,
+    statistic_only: bool = False,
 ) -> tuple[float, float, bool]:
     """Test a candidate breakpoint using the configured statistical test.
+
+    ``statistic_only`` runs no permutations and returns the statistic with
+    p-value 1 (used by the ``selection_null: search`` replicates).
 
     ``mmd_ts`` uses ``mapped_df_diff`` (the first-difference map, in the same
     row coordinates as ``bkpt``) when it is provided. Every other choice, and
@@ -886,8 +899,12 @@ def test_breakpoint(
     )
     sig = float(test_params.get("significance_level", 0.05) or 0.05)
     perm = _permutation_setting(test_params)
-    n_perm = _resolve_n_permutations(
-        choice, sig, _configured_n_permutations(test_params)
+    n_perm = (
+        0
+        if statistic_only
+        else _resolve_n_permutations(
+            choice, sig, _configured_n_permutations(test_params)
+        )
     )
 
     series = mapped_df if mapped_df is not None else df

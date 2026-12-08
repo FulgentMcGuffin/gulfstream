@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Iterator
 
 import numpy as np
@@ -390,6 +391,69 @@ def _search_and_test_frames(
     return search, head
 
 
+def _selection_null_pvalue(
+    stat_obs: float,
+    *,
+    search_segment: pl.DataFrame,
+    test_segment: pl.DataFrame,
+    local_bkpt: int,
+    test_params: dict,
+    search_method: str,
+    algo_params: dict,
+) -> tuple[float, float]:
+    """Max-statistic p-value for the split the search chose, and replicate seconds.
+
+    Each replicate permutes the rows of the whole segment (``test.permutation``
+    scheme, block length resolved on the observed segment), re-runs the
+    one-break search on the permuted search frame, and computes the test
+    statistic at that replicate's own best split with the same lag, window and
+    sample rules. The p-value is ``(1 + #{S_rep >= S_obs}) / (N + 1)``.
+    Replicate searches use the l2 (``linear``) cost even when the observed
+    search uses RBF, to keep them cheap.
+    """
+    st = bkpt_stat_tests
+    perm = st._permutation_setting(test_params)
+    sig = float(test_params.get("significance_level", 0.05) or 0.05)
+    n_rep = st._resolve_n_permutations(
+        test_params["choice"], sig, st._configured_n_permutations(test_params)
+    )
+    search_np = frames.to_numpy(search_segment)
+    n = search_np.shape[0]
+    block = st._normalise_scheme(perm["scheme"]) is st.PermutationScheme.BLOCK
+    length = (
+        st._resolve_block_length(
+            frames.to_numpy(test_segment), perm["block_length"], local_bkpt
+        )
+        if block
+        else 1
+    )
+    rng = np.random.default_rng(0)
+    index = np.arange(n).reshape(-1, 1)
+    count, t0 = 0, time.perf_counter()
+    for _ in range(n_rep):
+        order = (
+            st._circular_block_permute(index, length, rng).ravel()
+            if block
+            else rng.permutation(n)
+        )
+        cand = candidate_breakpoints(
+            search_np[order],
+            {"kernel": str(KernelName.LINEAR)},
+            search_method=search_method,
+            min_size=10,
+            algo_params=algo_params,
+            n_bkps=1,
+        )
+        if not cand:
+            continue
+        permuted = test_segment[order]
+        s_rep, _, _ = st.test_breakpoint(
+            permuted, int(cand[0]), test_params, mapped_df=permuted, statistic_only=True
+        )
+        count += s_rep >= stat_obs
+    return (1 + count) / (n_rep + 1), time.perf_counter() - t0
+
+
 def find_and_test_bkpts(
     df: pl.DataFrame,
     mapped_dfs: list[pl.DataFrame],
@@ -431,6 +495,13 @@ def find_and_test_bkpts(
     stats: dict[int, tuple] = {}
     hierarchy: dict[int, int] = {}
     tested: dict[int, float] = {}
+    null_seconds = [0.0]
+    use_search_null = (
+        bkpt_stat_tests._selection_null_mode(case_params["test"]) == "search"
+    )
+    if use_search_null and case_params["test"].get("choice") == StatTest.MMD_TS:
+        logger.warning("selection_null=search does not support mmd_ts; using none")
+        use_search_null = False
 
     max_candidates = 40
     recursive_n_bkps = case_params.get("algo", {}).get("recursive_n_bkps")
@@ -523,6 +594,18 @@ def find_and_test_bkpts(
                     test_params,
                     **call_kwargs,
                 )
+                if use_search_null:
+                    pval, secs = _selection_null_pvalue(
+                        stat,
+                        search_segment=search_segment,
+                        test_segment=test_segment,
+                        local_bkpt=bkpt - start,
+                        test_params=test_params,
+                        search_method=search_method,
+                        algo_params=case_params.get("algo", {}),
+                    )
+                    null_seconds[0] += secs
+                    accept = pval < float(test_params.get("significance_level", 0.05))
             except Exception:
                 logger.exception("Stat test failed at %s", date)
                 invalid.append(bkpt)
@@ -597,11 +680,16 @@ def find_and_test_bkpts(
                     )
                 )
 
+    def _log_null_time() -> None:
+        if use_search_null:
+            logger.info("selection_null=search replicates took %.2fs", null_seconds[0])
+
     break_cap = _accepted_break_cap(case_params.get("algo", {}))
     if break_cap is None:
         recurse(0, n, 1)
     else:
         _search_capped(break_cap)
+    _log_null_time()
     if bkpt_stat_tests._multiple_testing_mode(case_params["test"]) == "bh":
         valid, invalid = _apply_bh(valid, invalid, tested, case_params["test"])
     valid = sorted(set(valid))

@@ -60,6 +60,13 @@ class MultipleTesting(StrEnum):
     BH = "bh"
 
 
+class SelectionNull(StrEnum):
+    """Null for the split the search chose (``test.selection_null``)."""
+
+    NONE = "none"
+    SEARCH = "search"
+
+
 class StatTest(StrEnum):
     """Breakpoint validation tests (``test.choice``)."""
 

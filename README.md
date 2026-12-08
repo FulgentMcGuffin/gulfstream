@@ -766,6 +766,14 @@ test:
   n_permutations: null     # or a positive integer; null is raised, an integer is not
 ```
 
+### Selection null (`test.selection_null`)
+
+Accepted on `TestConfig` and copied onto every `test_param_combos` yield. The default `none` keeps today's p-values. `search` makes each permutation replicate in `find_and_test_bkpts` permute the rows of the whole current segment (same `test.permutation` scheme; the `block` length is resolved on the observed segment), re-run the one-break search on the permuted search frame (`min_size=10`, same search method, l2 cost even when the observed search uses RBF), and compute the statistic at that replicate's own best split with the same lag, window and sample rules. The p-value is `(1 + #{S_rep >= S_obs}) / (N + 1)`, a max-statistic null. It costs one search per replicate; the total replicate time is logged once per run. `mmd_ts` is not supported (falls back to `none` with a warning).
+
+| Field | Default | Values |
+| ----- | ------- | ------ |
+| `selection_null` | `none` | `none` or `search` |
+
 ### Statistical caveats
 
 These limits are discussed in `Gulfstream-Manual.pdf`, Chapter 18, and in the manual sections cited below. The config fields that address them are documented in the permutation and multiple-testing sections above.

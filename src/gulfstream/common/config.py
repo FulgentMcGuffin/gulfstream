@@ -27,6 +27,7 @@ from gulfstream.common.options import (
     MetricsMode,
     MsVarMethod,
     MultipleTesting,
+    SelectionNull,
     PermutationScheme,
     PostProcessing,
     RankSelection,
@@ -268,12 +269,19 @@ class TestConfig(BaseModel):
         "decision. bh applies Benjamini–Hochberg to every tested candidate.",
     )
 
+    selection_null: SelectionNull = Field(
+        default=SelectionNull.NONE,
+        description="Null for the split the search chose. none keeps today's "
+        "p-values. search permutes the whole segment and re-runs the one-break "
+        "search on every replicate (max-statistic null).",
+    )
+
     @field_validator("choice", "significance_level", mode="before")
     @classmethod
     def coerce_list(cls, v: Any) -> list:
         return _as_list(v)
 
-    @field_validator("multiple_testing", mode="before")
+    @field_validator("multiple_testing", "selection_null", mode="before")
     @classmethod
     def normalise_multiple_testing(cls, v: Any) -> Any:
         if isinstance(v, str):

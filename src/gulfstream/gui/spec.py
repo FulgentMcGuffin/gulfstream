@@ -28,6 +28,7 @@ from gulfstream.common.options import (
     MetricsMode,
     MsVarMethod,
     MultipleTesting,
+    SelectionNull,
     PermutationScheme,
     PostProcessing,
     RankSelection,
@@ -777,6 +778,19 @@ _TEST: list[FieldSpec] = [
         help="How p-values are judged across candidate changes. None keeps each "
         "test's own decision. Benjamini–Hochberg drops candidates that do not "
         "survive a false-discovery correction, and records them as rejected.",
+    ),
+    _spec(
+        "test.selection_null",
+        "Selection null",
+        kind=FieldKind.ENUM,
+        enum=SelectionNull,
+        page=Page.DETECTION,
+        group="Confirming a change",
+        help="What the reshuffles compare against. None tests the split the "
+        "search chose against a fixed split, which favours finding a change. "
+        "Search reshuffles the whole segment and re-runs the one-break search "
+        "on each reshuffle, so the reference includes the search's own "
+        "best-split advantage. Slower, fewer false breaks.",
     ),
     _spec(
         "test.permutation.block_length",
