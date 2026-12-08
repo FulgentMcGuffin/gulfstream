@@ -173,3 +173,46 @@ def test_long_run_band_widens_under_ar1_noise() -> None:
     assert iid is not None and lr is not None
     assert lr[1] - lr[0] >= 3 * (iid[1] - iid[0])
     assert 5 <= info["profile_lrv_factor"] <= 15
+
+
+def _ar1_band_coverage(
+    rho: float, shift: float, seeds: int = 300
+) -> tuple[float, float]:
+    """Coverage of row 300 and median width of the 90 % band at the best split."""
+    from gulfstream.metrics.uncertainty import _profile_band_on_segment
+
+    hits, widths = 0, []
+    for seed in range(seeds):
+        eps = np.random.default_rng(seed).standard_normal(600)
+        y = np.empty(600)
+        y[0] = eps[0] / np.sqrt(1.0 - rho**2)
+        for t in range(1, 600):
+            y[t] = rho * y[t - 1] + eps[t]
+        y[300:] += shift
+        best = int(np.argmin(_two_segment_sse(y))) + 1
+        band = _profile_band_on_segment(y, 0, best, level=0.9, variance="long_run")
+        assert band is not None
+        hits += int(band[0] <= 300 <= band[1])
+        widths.append(band[1] - band[0])
+    return hits / seeds, float(np.median(widths))
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("rho", "shift", "min_cov", "max_width"),
+    [
+        (0.0, 1.0, 0.88, 16),
+        (0.5, 1.0, 0.85, None),
+        (0.8, 1.0, 0.80, None),
+        (0.0, 0.5, 0.0, None),
+        (0.5, 0.5, 0.0, None),
+        (0.8, 0.5, 0.0, None),
+    ],
+)
+def test_long_run_band_coverage_ar1(rho, shift, min_cov, max_width) -> None:
+    """``long_run`` 90 % band coverage of the true date (manual §14.4 setup)."""
+    cov, width = _ar1_band_coverage(rho, shift)
+    print(f"rho={rho} shift={shift} coverage={cov:.3f} median_width={width}")
+    assert cov >= min_cov
+    if max_width is not None:
+        assert width <= max_width
