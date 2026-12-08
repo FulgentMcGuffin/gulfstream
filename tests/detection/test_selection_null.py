@@ -85,12 +85,11 @@ def _breaks(seed: int, selection_null: str, shift: float = 0.0) -> list[int]:
 
 @pytest.mark.slow
 def test_search_null_false_break_rate() -> None:
-    """Measured: none 16/100, search 4/100 (seeds 200-299)."""
+    """Measured: none 16/100, search 8/100 (seeds 200-299); bar is at most 8."""
     assert sum(bool(_breaks(s, "search")) for s in range(200, 300)) <= 8
 
 
 @pytest.mark.slow
-@pytest.mark.xfail(strict=True, reason="plan 10.2a: measured power 14/20 < 16")
 def test_search_null_power_at_one_sigma() -> None:
     hits = sum(
         any(abs(b - 300) <= 20 for b in _breaks(s, "search", 1.0))

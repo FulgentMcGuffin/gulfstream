@@ -409,7 +409,9 @@ def _selection_null_pvalue(
     statistic at that replicate's own best split with the same lag, window and
     sample rules. The p-value is ``(1 + #{S_rep >= S_obs}) / (N + 1)``.
     Replicate searches use the l2 (``linear``) cost even when the observed
-    search uses RBF, to keep them cheap.
+    search uses RBF, to keep them cheap. An observed split at least
+    ``window + lag`` rows from both edges is compared only with replicate
+    splits that far from the edges (``min_size`` 10 otherwise).
     """
     st = bkpt_stat_tests
     perm = st._permutation_setting(test_params)
@@ -427,6 +429,13 @@ def _selection_null_pvalue(
         if block
         else 1
     )
+    # A split nearer an edge than the test window gets clipped samples and an
+    # inflated statistic. Compare a full-window observed split only with
+    # full-window replicate splits; a clipped one keeps the edge-eligible null.
+    lag = int(test_params.get("lag", {}).get("lag", 0) or 0)
+    window = int(test_params.get("window", {}).get("window", 40) or 40)
+    full = window + lag
+    min_size = full if min(local_bkpt, n - local_bkpt) >= full else 10
     rng = np.random.default_rng(0)
     index = np.arange(n).reshape(-1, 1)
     count, t0 = 0, time.perf_counter()
@@ -440,7 +449,7 @@ def _selection_null_pvalue(
             search_np[order],
             {"kernel": str(KernelName.LINEAR)},
             search_method=search_method,
-            min_size=10,
+            min_size=min_size,
             algo_params=algo_params,
             n_bkps=1,
         )
