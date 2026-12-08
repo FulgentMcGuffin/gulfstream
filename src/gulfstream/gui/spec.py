@@ -1244,7 +1244,8 @@ _STAGES: list[FieldSpec] = [
         group="Uncertainty",
         depends_on="uncertainty.enabled",
         depends_value=True,
-        help="'robustness' and/or 'bootstrap'.",
+        help="'robustness', 'bootstrap', and/or 'profile'. "
+        "'profile' is a Hansen likelihood-ratio band on the mapped search frame.",
     ),
     _spec(
         "uncertainty.level",
