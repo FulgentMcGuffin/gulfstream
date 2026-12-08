@@ -5,6 +5,7 @@ algo:
   regime_detection_algorithm: [stochastic_vol]
   regimes: [2]
   sv_window: [20]
+  vol_labeling: [hmm]
   random_state: [42]
   post_processing_method: [majority_voting]
   min_regime_length: [10]

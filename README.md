@@ -586,7 +586,7 @@ Hard-label path (`detection_backend: classical`). Each emits labels → breakpoi
 
 `algo.ms_var_method` (default `hamilton`) applies to `ms_var`. `hamilton` fits a Markov-switching VAR(1) on the leading principal components, `y_t | y_{t-1}, s_t ~ N(c_s + A_s y_{t-1}, Σ_s)`, by EM with a Hamilton filter and a Kim smoother. `stacked_hmm` keeps the previous diagonal Gaussian HMM on stacked lags. `ms_var_lags` applies only to `stacked_hmm`; the Hamilton fit is always lag 1.
 
-`algo.vol_labeling` (default `quantile`) applies to `garch` and `stochastic_vol`. `quantile` cuts `log σ̂_t` at equal-count thresholds. `hmm` fits a K-state Gaussian HMM on that series (K is `regimes`, at least 2 for stochastic volatility) and uses the Viterbi path before dwell smoothing.
+`algo.vol_labeling` (default `quantile`) applies to `garch` and `stochastic_vol`. `quantile` cuts `log σ̂_t` at equal-count thresholds. `hmm` fits a K-state Gaussian HMM on that series (K is `regimes`, at least 2 for stochastic volatility) and uses the Viterbi path before dwell smoothing. `config/graph1/classical_garch.yaml` and `classical_stochastic_vol.yaml` set `vol_labeling: [hmm]`.
 
 ```yaml
 # examples

@@ -7,6 +7,7 @@ algo:
   garch_p: [1]
   garch_q: [1]
   garch_min_dwell: [5]
+  vol_labeling: [hmm]
   random_state: [42]
   post_processing_method: [majority_voting]
   min_regime_length: [10]
