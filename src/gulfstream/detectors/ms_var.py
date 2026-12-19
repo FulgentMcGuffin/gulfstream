@@ -31,6 +31,7 @@ class MsVarFit:
     covariances: np.ndarray
     transitions: np.ndarray
     loglik: float
+    last_probabilities: np.ndarray | None
 
 
 @dataclass
@@ -98,6 +99,9 @@ def _run_em(
         share = smooth.mean(axis=0)
         if np.any(share < _MIN_SHARE) or not np.isfinite(loglik):
             return None
+        # Filter under the returned params: the loop may end on an M-step
+        # that the smoothed path above does not reflect.
+        last = _e_step(obs, lag, params)[0][-1]
     except np.linalg.LinAlgError:
         return None
     return MsVarFit(
@@ -107,6 +111,7 @@ def _run_em(
         covariances=params.covariances,
         transitions=params.transitions,
         loglik=loglik,
+        last_probabilities=last,
     )
 
 
@@ -349,4 +354,5 @@ def _empty_fit(labels: np.ndarray, states: int, k: int) -> MsVarFit:
         covariances=np.repeat(np.eye(dim)[None, :, :], states, axis=0),
         transitions=np.full((states, states), 1.0 / states),
         loglik=float("-inf"),
+        last_probabilities=None,
     )

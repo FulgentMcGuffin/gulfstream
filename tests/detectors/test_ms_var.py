@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from scipy.stats import multivariate_normal
 
 from gulfstream.common.config import AlgoConfig
 from gulfstream.common.options import MsVarMethod
+from gulfstream.detectors.ms_var import MsVarFit, _spd, fit_hamilton_ms_var
 from gulfstream.detectors.regime_extras import (
     ms_var_param_generator,
     ms_var_predict_regimes,
@@ -122,3 +124,51 @@ def test_hamilton_labels_the_manual_oscillation_drift_series() -> None:
         series, regimes=2, ms_var_n_pc=2, ms_var_lags=1, random_state=6
     )
     assert _correct_side(np.asarray(result.labels), break_at) >= 0.8
+
+
+def _two_state_path(n: int, seed: int) -> np.ndarray:
+    """Two-state MS-VAR(1): stay 0.98 (state 0) and 0.95 (state 1)."""
+    rng = np.random.default_rng(seed)
+    trans = np.array([[0.98, 0.02], [0.05, 0.95]])
+    intercepts = np.array([[0.0, 0.0], [1.0, -1.0]])
+    coefs = np.array([0.5 * np.eye(2), -0.3 * np.eye(2)])
+    scales = np.array([1.0, 0.5])
+    series = np.zeros((n, 2))
+    state = 0
+    for t in range(1, n):
+        state = rng.choice(2, p=trans[state])
+        mean = intercepts[state] + coefs[state] @ series[t - 1]
+        series[t] = mean + np.sqrt(scales[state]) * rng.normal(size=2)
+    return series
+
+
+def _forward_filter_last(obs: np.ndarray, lag: np.ndarray, fit: MsVarFit) -> np.ndarray:
+    """Hamilton filter over the same parameters; returns the last filtered row."""
+    log_eta = np.column_stack(
+        [
+            multivariate_normal.logpdf(
+                obs - (fit.intercepts[s] + lag @ fit.coefficients[s].T),
+                mean=np.zeros(obs.shape[1]),
+                cov=_spd(fit.covariances[s]),
+            )
+            for s in range(fit.transitions.shape[0])
+        ]
+    )
+    prob = np.full(fit.transitions.shape[0], 1.0 / fit.transitions.shape[0])
+    for t in range(obs.shape[0]):
+        if t > 0:
+            prob = prob @ fit.transitions
+        joint = prob * np.exp(log_eta[t] - log_eta[t].max())
+        prob = joint / joint.sum()
+    return prob
+
+
+@pytest.mark.slow
+def test_last_probabilities_match_direct_forward_filter() -> None:
+    """Last row equals a direct Hamilton filter under the returned params, to 1e-10."""
+    series = _two_state_path(600, seed=0)
+    fit = fit_hamilton_ms_var(series, 2, random_state=0)
+    assert fit.last_probabilities is not None
+    assert fit.last_probabilities.sum() == pytest.approx(1.0, abs=1e-12)
+    direct = _forward_filter_last(series[1:], series[:-1], fit)
+    np.testing.assert_allclose(fit.last_probabilities, direct, atol=1e-10)
