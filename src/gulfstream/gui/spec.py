@@ -437,6 +437,19 @@ _ALGO: list[FieldSpec] = [
         "smoother. stacked_hmm keeps the diagonal Gaussian HMM on stacked lags.",
     ),
     _spec(
+        "algo.ms_var_export_model",
+        "Export MS-VAR fit",
+        kind=FieldKind.BOOL,
+        sweep=True,
+        page=Page.DETECTION,
+        group="Method options",
+        depends_on="algo.regime_detection_algorithm",
+        depends_value="ms_var",
+        help="Attach the fitted Markov-switching VAR (transition matrix, last "
+        "state probabilities, per-state parameters) to the result as "
+        "regime_model. Off (the default) returns no model.",
+    ),
+    _spec(
         "algo.vol_labeling",
         "Volatility labelling",
         kind=FieldKind.ENUM,

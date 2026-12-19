@@ -131,6 +131,7 @@ class AlgoConfig(BaseModel):
     ms_var_method: list[MsVarMethod | str] = Field(
         default_factory=lambda: [MsVarMethod.HAMILTON]
     )
+    ms_var_export_model: list[bool] = Field(default_factory=lambda: [False])
     vol_labeling: list[VolLabeling | str] = Field(
         default_factory=lambda: [VolLabeling.QUANTILE]
     )
@@ -178,6 +179,7 @@ class AlgoConfig(BaseModel):
         "hmm_n_init",
         "hdp_fix_transitions",
         "ms_var_method",
+        "ms_var_export_model",
         "vol_labeling",
         "ica_max_iter",
         "ns_lambda",

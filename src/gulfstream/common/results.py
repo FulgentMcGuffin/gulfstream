@@ -19,6 +19,8 @@ class AlgoResults:
     # Detector state ids. Recurring visits share an id. ``labels`` after
     # ``convert_results`` are contiguous run ids instead.
     state_labels: list[int] | None = None
+    # Opt-in MS-VAR fit export (``ms_var_export_model``); None otherwise.
+    regime_model: dict | None = None
 
 
 @dataclass
@@ -48,6 +50,8 @@ class SegmentResults:
     # Hard-label detector state ids (recurring visits share an id). ``labels``
     # stay contiguous run ids. None on the kernel_ruptures path.
     state_labels: list[int] | None = None
+    # MS-VAR fit export (``ms_var_export_model``); None unless opted in.
+    regime_model: dict | None = None
 
 
 @dataclass

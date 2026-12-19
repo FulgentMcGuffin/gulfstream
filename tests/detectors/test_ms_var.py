@@ -172,3 +172,41 @@ def test_last_probabilities_match_direct_forward_filter() -> None:
     assert fit.last_probabilities.sum() == pytest.approx(1.0, abs=1e-12)
     direct = _forward_filter_last(series[1:], series[:-1], fit)
     np.testing.assert_allclose(fit.last_probabilities, direct, atol=1e-10)
+
+
+def test_export_flag_defaults_off() -> None:
+    assert AlgoConfig().ms_var_export_model == [False]
+    base = {"algo": {"regime_detection_algorithm": ["ms_var"], "regimes": [2]}}
+    assert list(ms_var_param_generator(base))[0]["ms_var_export_model"] is False
+
+
+def test_export_on_short_series_is_a_fallback_with_no_matrix() -> None:
+    series = np.random.default_rng(0).normal(size=(6, 2))
+    model = ms_var_predict_regimes(
+        series, regimes=2, ms_var_n_pc=2, ms_var_export_model=True
+    ).regime_model
+    assert model is not None
+    assert model["fallback"] is True
+    assert model["transitions"] is None
+    assert model["last_probabilities"] is None
+
+
+@pytest.mark.slow
+def test_export_model_recovers_planted_stay_probabilities() -> None:
+    """Flag off leaves labels unchanged. Flag on: rows sum to 1, state_ids match labels, stay within 0.03."""
+    series = _two_state_path(600, seed=0)
+    off = ms_var_predict_regimes(series, regimes=2, ms_var_n_pc=2, random_state=0)
+    on = ms_var_predict_regimes(
+        series, regimes=2, ms_var_n_pc=2, random_state=0, ms_var_export_model=True
+    )
+    assert off.regime_model is None
+    assert on.labels == off.labels and on.bkpts == off.bkpts
+    model = on.regime_model
+    assert model is not None and model["fallback"] is False
+    trans = np.asarray(model["transitions"])
+    np.testing.assert_allclose(trans.sum(axis=1), 1.0, atol=1e-12)
+    assert set(model["state_ids"]) == set(on.labels)
+    for i, sid in enumerate(model["state_ids"]):
+        coef = np.trace(np.asarray(model["coefficients"][i])) / 2
+        planted = 0.98 if coef > 0.1 else 0.95  # planted coef 0.5 → stay 0.98
+        assert abs(trans[i, i] - planted) <= 0.03, (sid, trans[i, i], planted)

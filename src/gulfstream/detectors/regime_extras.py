@@ -17,7 +17,7 @@ from gulfstream.detectors.garch_regimes import (
     resolve_vol_labeling,
     viterbi_log_vol_labels,
 )
-from gulfstream.detectors.ms_var import fit_hamilton_ms_var
+from gulfstream.detectors.ms_var import MsVarFit, fit_hamilton_ms_var
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +57,7 @@ def ms_var_predict_regimes(
     ms_var_n_pc: int = 3,
     ms_var_method: str = MsVarMethod.HAMILTON,
     random_state: int | None = 42,
+    ms_var_export_model: bool = False,
     **kwargs,
 ) -> AlgoResults:
     """Regime-switching VAR on a few principal components.
@@ -65,6 +66,9 @@ def ms_var_predict_regimes(
     ``y_t | y_{t-1}, s_t ~ N(c_s + A_s y_{t-1}, Σ_s)`` by EM.
     ``ms_var_method='stacked_hmm'`` keeps the diagonal Gaussian HMM on stacked
     lags. ``ms_var_lags`` applies only to that HMM.
+
+    ``ms_var_export_model`` fills ``AlgoResults.regime_model`` for the
+    ``hamilton`` fit (see ``_regime_model``). Otherwise it stays ``None``.
     """
     X = (
         frames.to_numpy(df)
@@ -76,6 +80,7 @@ def ms_var_predict_regimes(
     pcs = PCA(n_components=n_pc).fit_transform(X)
     n_states = max(2, int(regimes))
     method = str(ms_var_method).strip().lower()
+    fit: MsVarFit | None = None
     if method == MsVarMethod.STACKED_HMM:
         labels = _stacked_hmm_labels(
             pcs,
@@ -89,16 +94,59 @@ def ms_var_predict_regimes(
                 "ms_var hamilton fits a VAR(1); ms_var_lags=%s applies to stacked_hmm only.",
                 ms_var_lags,
             )
-        labels = fit_hamilton_ms_var(pcs, n_states, random_state=random_state).labels
+        fit = fit_hamilton_ms_var(pcs, n_states, random_state=random_state)
+        labels = fit.labels
     else:
         raise ValueError(
             "ms_var_method must be 'hamilton' or 'stacked_hmm'. "
             f"Got {ms_var_method!r}."
         )
-    labels = _smooth_labels(labels, min_dwell=int(kwargs.get("ms_var_min_dwell", 5)))
-    labels = utils._map_labels_to_ordered_integers(labels.tolist())
-    bkpts = utils._convert_labels_to_bkpts(labels)
-    return AlgoResults(bkpts=bkpts, labels=labels)
+    smoothed = _smooth_labels(labels, min_dwell=int(kwargs.get("ms_var_min_dwell", 5)))
+    final = utils._map_labels_to_ordered_integers(smoothed.tolist())
+    bkpts = utils._convert_labels_to_bkpts(final)
+    model = (
+        _regime_model(fit, smoothed, final, n_pc)
+        if fit is not None and ms_var_export_model
+        else None
+    )
+    return AlgoResults(bkpts=bkpts, labels=final, regime_model=model)
+
+
+def _regime_model(
+    fit: MsVarFit, smoothed: np.ndarray, final: list[int], n_pc: int
+) -> dict:
+    """Export a Hamilton fit under the final state ids.
+
+    Dwell smoothing can remove an EM state. Its row and column are dropped,
+    and the surviving transition and last-probability rows are renormalised.
+    ``fallback`` (k-means labels, no EM fit) sets ``transitions`` and
+    ``last_probabilities`` to ``None``. Its coefficient arrays are placeholders.
+    """
+    raw_to_state = dict(zip(smoothed.tolist(), final))
+    states = fit.intercepts.shape[0]
+    order = sorted(raw_to_state, key=raw_to_state.__getitem__)
+    fallback = fit.last_probabilities is None
+    transitions = last = None
+    if not fallback:
+        sub = fit.transitions[np.ix_(order, order)]
+        transitions = (sub / sub.sum(axis=1, keepdims=True)).tolist()
+        prob = fit.last_probabilities[order]
+        last = (prob / prob.sum()).tolist()
+    return {
+        "method": "ms_var_hamilton",
+        "state_ids": [raw_to_state[s] for s in order],
+        "raw_to_state": [raw_to_state.get(s) for s in range(states)],
+        "present": [s in raw_to_state for s in range(states)],
+        "transitions": transitions,
+        "last_probabilities": last,
+        "intercepts": fit.intercepts[order].tolist(),
+        "coefficients": fit.coefficients[order].tolist(),
+        "covariances": fit.covariances[order].tolist(),
+        "loglik": fit.loglik,
+        "n_obs": len(final),
+        "n_pc": n_pc,
+        "fallback": fallback,
+    }
 
 
 def _stacked_hmm_labels(
@@ -147,14 +195,18 @@ def ms_var_param_generator(params: dict):
                     for method in utils.algo_grid(
                         params, "ms_var_method", [MsVarMethod.HAMILTON]
                     ):
-                        yield {
-                            "regime_detection_algorithm": "ms_var",
-                            "regimes": regimes,
-                            "ms_var_lags": lags,
-                            "ms_var_n_pc": n_pc,
-                            "random_state": rs,
-                            "ms_var_method": str(method),
-                        }
+                        for export in utils.algo_grid(
+                            params, "ms_var_export_model", [False]
+                        ):
+                            yield {
+                                "regime_detection_algorithm": "ms_var",
+                                "regimes": regimes,
+                                "ms_var_lags": lags,
+                                "ms_var_n_pc": n_pc,
+                                "random_state": rs,
+                                "ms_var_method": str(method),
+                                "ms_var_export_model": bool(export),
+                            }
 
 
 # ---------------------------------------------------------------------------
