@@ -164,7 +164,11 @@ def refine_regimes(
     config: Config | dict[str, Any],
     seed: SegmentResults | pl.DataFrame | None = None,
 ) -> SegmentResults | None:
-    """Run Graph 2, optionally seeded from a Graph 1 ``SegmentResults``."""
+    """Run Graph 2, optionally seeded from a Graph 1 ``SegmentResults``.
+
+    The result's ``regime_model`` is always ``None``: refinement re-segments
+    slices, so a Graph 1 MS-VAR transition matrix no longer describes it.
+    """
     params = coerce_params(config)
     if isinstance(seed, SegmentResults):
         params.setdefault("retrain", {})

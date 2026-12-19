@@ -167,6 +167,7 @@ def convert_results(
             labels=labels,
             params=res.params,
             state_labels=_aligned_state_labels(res.state_labels, length),
+            regime_model=res.regime_model,
         )
     new_bkpts = _clamp(list(res.bkpts))
     carried = res.state_labels if res.state_labels is not None else res.labels
@@ -175,6 +176,7 @@ def convert_results(
         labels=bkpts_to_labels(new_bkpts, length),
         params=res.params,
         state_labels=_aligned_state_labels(carried, length),
+        regime_model=res.regime_model,
     )
 
 

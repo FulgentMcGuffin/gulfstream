@@ -257,6 +257,7 @@ def _classical_majority_voting(
             labels=[0] * length,
             params=res.params,
             state_labels=_detector_state_labels(res),
+            regime_model=res.regime_model,
         )
 
     kept = _kept_by_min_length(
@@ -271,6 +272,7 @@ def _classical_majority_voting(
         labels=labels,
         params=res.params,
         state_labels=_detector_state_labels(res),
+        regime_model=res.regime_model,
     )
 
 
@@ -298,6 +300,7 @@ def classical_post_process(
             labels=list(res.labels) if res.labels is not None else None,
             params=res.params,
             state_labels=_detector_state_labels(res),
+            regime_model=res.regime_model,
         )
     elif method == PostProcessing.MAJORITY_VOTING:
         processed = _classical_majority_voting(
@@ -354,6 +357,7 @@ def algo_results_to_segment(res: AlgoResults | SegmentResults) -> SegmentResults
             low_confidence_bkpts=list(res.low_confidence_bkpts or []),
             stability_score=res.stability_score,
             state_labels=_copied_state_labels(res),
+            regime_model=res.regime_model,
         )
     hierarchy = {b: 1 for b in res.bkpts}
     return SegmentResults(
@@ -364,6 +368,7 @@ def algo_results_to_segment(res: AlgoResults | SegmentResults) -> SegmentResults
         labels=list(res.labels) if res.labels is not None else None,
         params=res.params,
         state_labels=_copied_state_labels(res),
+        regime_model=res.regime_model,
     )
 
 
