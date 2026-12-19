@@ -24,6 +24,7 @@ ROOT = Path.cwd()
 STATE = ROOT / ".ralph"
 STOP = STATE / "STOP"
 PLAN = ROOT / "IMPLEMENTATION_PLAN.md"
+CHISLE = Path.home() / ".claude/plugins/cache/chisle/chisle/3.1.0/skills/chisle/SKILL.md"
 
 
 def emit(msg: str) -> None:
@@ -56,6 +57,14 @@ def open_items() -> int:
     return len(re.findall(r"^\s*[-*] \[ \]", text, re.M))
 
 
+def compose_prompt(prompt: str, chisle: bool) -> Path:
+    """Write (optional) chisle ruleset + task prompt to .ralph/prompt.md for both agents."""
+    head = CHISLE.read_text(encoding="utf-8") + "\n\n---\n\n" if chisle else ""
+    out = STATE / "prompt.md"
+    out.write_text(head + Path(prompt).read_text(encoding="utf-8-sig"), encoding="utf-8")
+    return out
+
+
 def exe(name: str) -> str:
     """Resolve an executable via PATH/PATHEXT so Windows .cmd/.exe shims are found."""
     path = shutil.which(name)
@@ -78,7 +87,7 @@ def build_cmd(agent: str, prompt_file: Path, a: argparse.Namespace) -> tuple[lis
         if a.cursor_model:
             argv += ["--model", a.cursor_model]
         # Cursor takes the prompt positionally; keep argv short and let the agent read the file.
-        argv.append(f"Read {prompt_file.name} and follow it exactly.")
+        argv.append(f"Read {prompt_file.relative_to(ROOT).as_posix()} and follow it exactly.")
         return argv, None
     raise SystemExit(f"unknown agent '{agent}' (use claude and/or cursor)")
 
@@ -139,13 +148,16 @@ def main() -> int:
     ap.add_argument("--max-cost", type=float, default=25.0, help="USD cap (claude only reports cost)")
     ap.add_argument("--stall-limit", type=int, default=3, help="stop after N iterations with no commit")
     ap.add_argument("--gate", default="uv run pytest -x -q", help="verification command; exit 0 = pass")
+    ap.add_argument("--no-chisle", action="store_true", help="skip the chisle ruleset (on by default)")
     a = ap.parse_args()
 
     if not Path(a.prompt).exists():
         raise SystemExit(f"Prompt file '{a.prompt}' not found in {ROOT}")
 
     STATE.mkdir(exist_ok=True)
-    agents = [x.strip() for x in a.agent.split(",") if x.strip()]
+    a.prompt = str(compose_prompt(a.prompt, not a.no_chisle))
+    chisle = "off" if a.no_chisle else "on"
+    agents =[x.strip() for x in a.agent.split(",") if x.strip()]
     spent, stalls = 0.0, 0
 
     for i in range(1, a.max_iters + 1):
@@ -154,6 +166,7 @@ def main() -> int:
             return 130
         agent = agents[(i - 1) % len(agents)]
         before = head()
+        emit(f"[{i}] {agent} start chisle={chisle}")
         t0 = time.monotonic()
         rc, cost, model = run_iteration(i, agent, a)
         spent += cost
