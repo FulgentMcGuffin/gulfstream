@@ -394,8 +394,9 @@ _ALGO: list[FieldSpec] = [
         group="Search depth",
         help="Fixes randomness so a run repeats exactly, including RFF and "
         "Nyström maps (later mappings add a fixed offset) and Gaussian HMM "
-        "restarts (start i uses this seed plus i). Set automatically "
-        "when 'Reproducible run' is on.",
+        "restarts (start i uses this seed plus i). Defaults to 42; an empty "
+        "list leaves the run unseeded. Set automatically when 'Reproducible "
+        "run' is on.",
     ),
     _spec(
         "algo.hmm_n_init",

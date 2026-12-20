@@ -125,7 +125,7 @@ class AlgoConfig(BaseModel):
     umap_num_neighbors: list[float] = Field(default_factory=list)
     umap_min_dist: list[float] = Field(default_factory=list)
     umap_metric: list[str] = Field(default_factory=list)
-    random_state: list[int] = Field(default_factory=list)
+    random_state: list[int] = Field(default_factory=lambda: [42])
     hmm_n_init: list[int] = Field(default_factory=list)
     hdp_fix_transitions: list[bool] = Field(default_factory=lambda: [False])
     ms_var_method: list[MsVarMethod | str] = Field(

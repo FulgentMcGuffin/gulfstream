@@ -49,6 +49,8 @@ _GRAPH1: dict[str, Any] = {
         "ruptures_kernel_params": [dict(DEFAULT_KERNEL)],
         "num_features": [50],
         "num_mappings": [1],
+        # chisle: [] keeps the workflow seed broadcast (bundle.resolved_stage_config) live
+        "random_state": [],
         "post_processing_method": [str(PostProcessing.MAJORITY_VOTING)],
         "min_regime_length": [20],
         "include_last_regime": [False],
