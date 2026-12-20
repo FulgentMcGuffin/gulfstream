@@ -75,3 +75,4 @@ A regime-detection library, CLI and desktop app that finds structural breaks in 
 - `graph1_calibrated.yaml` sets `permutation.on_few_blocks: widen`; at ρ 0.7 widening does not trigger, held-out result unchanged (3/40, 13/15).
 - AR(1) rho 0.95 `widen` null stays 0.107 (seeds 0-299) / 0.143 (held-out 300-599); tuning L or the lag gap does not help, so rho >= 0.95 is documented out of range (plan 10.3, README Autocorrelation). Only a different null (parametric bootstrap) could change that.
 - `test.permutation.scheme: ar1` (`_ar1_bootstrap`): sd must come from the pooled sample, not window-demeaned rows (demeaning strips low-frequency variance at rho 0.95, null 0.157 vs 0.063).
+- `SegmentResults.regime_model` (`ms_var_export_model`, `ms_var` hamilton) is the hand-off to benguelacurrent: `transitions` and `last_probabilities` in `state_ids` order; `None` after `refine_regimes` and on `fallback`. README "Exporting the MS-VAR fit".

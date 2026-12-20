@@ -589,7 +589,16 @@ Hard-label path (`detection_backend: classical`). Each emits labels → breakpoi
 
 `algo.ms_var_method` (default `hamilton`) applies to `ms_var`. `hamilton` fits a Markov-switching VAR(1) on the leading principal components, `y_t | y_{t-1}, s_t ~ N(c_s + A_s y_{t-1}, Σ_s)`, by EM with a Hamilton filter and a Kim smoother. `stacked_hmm` keeps the previous diagonal Gaussian HMM on stacked lags. `ms_var_lags` applies only to `stacked_hmm`; the Hamilton fit is always lag 1.
 
-`algo.ms_var_export_model` (default `[False]`) applies to `ms_var` with `hamilton`. When true, `regime_model` on the result holds the fit under the final state ids: `transitions` (rows sum to 1), `last_probabilities`, and per-state `intercepts`, `coefficients`, `covariances`. Dwell smoothing can drop a state, so its row is removed and the others renormalised. `fallback` true means EM failed and `transitions` and `last_probabilities` are `None`.
+#### Exporting the MS-VAR fit
+
+`algo.ms_var_export_model` (default `[False]`) applies to `ms_var` with `hamilton`. When true, `SegmentResults.regime_model` (`api.detect_regimes`) holds the fit, with `method: ms_var_hamilton`:
+
+- `state_ids`: final state ids, as they appear in `state_labels`. `transitions`, `last_probabilities`, `intercepts`, `coefficients` and `covariances` use that order.
+- `transitions`: one-step matrix in `state_ids` order, rows sum to 1. It is per row of the input, so a daily input gives a daily matrix.
+- `last_probabilities`: smoothed state probabilities on the last row. They equal the Hamilton filter there and use no data after it.
+- `present`, `raw_to_state`, `loglik`, `n_obs`, `n_pc`.
+
+Dwell smoothing can drop a state; its row is removed and the others renormalised. `fallback` true means EM failed (or `n` is below the EM minimum), and `transitions` and `last_probabilities` are `None`. Graph 2 (`api.refine_regimes`) drops the model, because refinement re-segments slices and the matrix no longer describes the result. With `stacked_hmm` or the flag off, `regime_model` is `None`.
 
 `algo.vol_labeling` (default `quantile`) applies to `garch` and `stochastic_vol`. `quantile` cuts `log σ̂_t` at equal-count thresholds. `hmm` fits a K-state Gaussian HMM on that series (K is `regimes`, at least 2 for stochastic volatility) and uses the Viterbi path before dwell smoothing. `config/graph1/classical_garch.yaml` and `classical_stochastic_vol.yaml` set `vol_labeling: [hmm]`.
 
